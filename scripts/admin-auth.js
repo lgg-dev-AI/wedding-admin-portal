@@ -692,7 +692,7 @@ function submitPlannerRegistration(e) {
     });
 
     if (duplicatePhone) {
-        alert(`Este número de WhatsApp (${countryCode} ${phoneNum}) ya fue registrado anteriormente con la cuenta "${duplicatePhone.email}". Cada número celular cuenta con 1 solo periodo de prueba de 15 días. Por favor inicia sesión con tu cuenta original o activa tu plan.`);
+        alert(`Este número de WhatsApp (${countryCode} ${phoneNum}) ya fue registrado anteriormente con la cuenta "${duplicatePhone.email}". Cada número celular cuenta con 1 solo periodo de prueba gratuita de 30 días. Por favor inicia sesión con tu cuenta original o activa tu plan.`);
         switchAuthView('login');
         return;
     }
@@ -1113,7 +1113,7 @@ function showTrialExpiredFreezeModal(agencyName = '', trialEndMs = 0) {
             </div>
             
             <span style="font-size:0.75rem; text-transform:uppercase; letter-spacing:2px; font-weight:800; color:#ef4444; background:#fef2f2; padding:4px 12px; border-radius:20px; display:inline-block; margin-bottom:12px;">
-                Periodo de Prueba de 15 Días Concluido
+                Periodo de Prueba de 30 Días Concluido
             </span>
 
             <h2 style="font-family:'Playfair Display', serif; font-size:1.85rem; color:#0f172a; margin:0 0 14px; font-weight:700;">
@@ -1121,7 +1121,7 @@ function showTrialExpiredFreezeModal(agencyName = '', trialEndMs = 0) {
             </h2>
 
             <p style="font-size:0.95rem; color:#475569; line-height:1.6; margin:0 0 20px;">
-                Estimad@ <strong>${agency}</strong>, tu prueba gratuita de 15 días ha finalizado. 
+                Estimad@ <strong>${agency}</strong>, tu prueba gratuita de 30 días ha finalizado. 
                 <br>
                 ✨ <strong>Todo tu trabajo está protegido:</strong> Tus invitados registrados, el acomodo de tus mesas 2D y las notas de tu banquete siguen guardados y resguardados en nuestros servidores.
             </p>

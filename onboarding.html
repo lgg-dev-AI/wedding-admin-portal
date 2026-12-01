@@ -1032,63 +1032,38 @@
             }
 
             // Plan de la Boda: Signature Pro por defecto o el asignado
-            const validTiers = ['basic', 'intermediate', 'elite'];
+            const validTiers = ['single_wedding', 'intermediate', 'elite'];
             const planTierParam = params.get('plan');
             const storedTier = localStorage.getItem('wedding_subscription_tier');
-            const effectivePlan = (planTierParam && validTiers.includes(planTierParam)) 
-                ? planTierParam 
+            const effectivePlan = (planTierParam && validTiers.includes(planTierParam))
+                ? planTierParam
                 : (validTiers.includes(storedTier) ? storedTier : 'intermediate');
 
             const planTier = effectivePlan;
             const heroBadge = document.querySelector('.hero-badge');
             if (heroBadge) {
-                if (planTier === 'basic') {
-                    heroBadge.innerHTML = '🥉 Plan Essential ($800) · Briefing Base (1-3 Bodas)';
+                if (planTier === 'single_wedding') {
+                    heroBadge.innerHTML = '💍 Pase Boda Única ($4,820 MXN) · Briefing Oficial (1 Evento · 12 Meses)';
                 } else if (planTier === 'elite') {
-                    heroBadge.innerHTML = '👑 Plan Atelier Elite ($2,800) · Briefing VIP & Marca Blanca';
+                    heroBadge.innerHTML = '👑 Plan Atelier Elite ($3,290/mes) · Briefing VIP & Marca Blanca';
                 } else {
-                    heroBadge.innerHTML = '🥈 Plan Signature Pro ($1,500) · Briefing Completo (1-10 Bodas)';
+                    heroBadge.innerHTML = '🥈 Plan Signature Pro ($1,990/mes) · Briefing Completo (1-10 Bodas)';
                 }
             }
 
-            // Adapt Section 7 (RSVP Confirmation Channel) based on Plan Tier
             const rsvpBasicBox = document.getElementById('rsvpBasicEmailNotice');
             const rsvpProBox = document.getElementById('rsvpProWhatsAppNotice');
             const rsvpBadge = document.getElementById('rsvpPlanTagBadge');
 
-            if (planTier === 'basic') {
-                if (rsvpBasicBox) rsvpBasicBox.style.display = 'block';
-                if (rsvpProBox) rsvpProBox.style.display = 'none';
-                if (rsvpBadge) {
-                    rsvpBadge.innerText = '🥉 Plan Essential (Solo Correo)';
-                    rsvpBadge.style.background = '#2563eb';
-                }
-            } else {
-                if (rsvpBasicBox) rsvpBasicBox.style.display = 'none';
-                if (rsvpProBox) rsvpProBox.style.display = 'block';
-                if (rsvpBadge) {
-                    rsvpBadge.innerText = planTier === 'elite' ? '👑 Plan Atelier Elite (WhatsApp Interactivo)' : '🥈 Plan Signature Pro (WhatsApp Interactivo)';
-                    rsvpBadge.style.background = '#059669';
-                }
+            if (rsvpBasicBox) rsvpBasicBox.style.display = 'none';
+            if (rsvpProBox) rsvpProBox.style.display = 'block';
+            if (rsvpBadge) {
+                rsvpBadge.innerText = planTier === 'elite'
+                    ? '👑 Plan Atelier Elite (WhatsApp Meta API)'
+                    : (planTier === 'single_wedding' ? '💍 Pase Boda Única (WhatsApp Meta API)' : '🥈 Plan Signature Pro (WhatsApp Meta API)');
+                rsvpBadge.style.background = '#059669';
             }
 
-            // Lock sections according to plan
-            if (planTier === 'basic') {
-                const allSections = document.querySelectorAll('.form-section-card');
-                if (allSections.length >= 8) {
-                    const sec8 = allSections[7]; // Section 8: Transport & Hotels
-                    if (sec8) {
-                        const notice = document.createElement('div');
-                        notice.style.cssText = 'background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:12px 16px; border-radius:10px; font-size:0.82rem; font-weight:700; margin-bottom:16px;';
-                        notice.innerHTML = '🔒 <strong>Módulo Exclusivo:</strong> Los bloques de hotel y logística de shuttles están incluidos en los planes <em>Signature Pro ($1,500)</em> y <em>Atelier Elite ($2,800)</em>. En el Plan Essential la invitación web incluye datos del evento, itinerario y mesa de regalos.';
-                        sec8.insertBefore(notice, sec8.querySelector('.section-header').nextSibling);
-                        sec8.querySelectorAll('input, select, textarea').forEach(el => el.disabled = true);
-                        sec8.style.opacity = '0.7';
-                    }
-                }
-            }
-
-            // CARGAR AUTOMÁTICAMENTE DATOS GUARDADOS PREVIAMENTE SI EXISTEN (MODO EDICIÓN)
             loadExistingBriefingData(currentLoadedWeddingId);
         });
 

@@ -222,7 +222,7 @@ function evaluateAndApplyClientGracePeriods() {
                 if (endMs && now > endMs) {
                     c.paymentStatus = 'trial_expired';
                     c.isSuspended = true;
-                    c.suspensionNotice = 'Periodo de prueba de 15 días concluido. Datos resguardados por 60 días.';
+                    c.suspensionNotice = 'Periodo de prueba de 30 días concluido. Datos resguardados por 60 días.';
                     hasChanges = true;
                 }
                 return;
@@ -715,36 +715,31 @@ function sendLoyaltyUpgradeOffer(clientId) {
     if (!client) return;
 
     const currentTier = client.planTier || 'basic';
-    const planNames = { basic: 'Plan Essential ($800 MXN)', intermediate: 'Plan Signature Pro ($1,500 MXN)', elite: 'Plan Atelier Elite ($2,800 MXN)' };
+    const planNames = { single_wedding: 'Pase Boda Única ($4,820 MXN)', trial_30_days: 'Prueba Gratuita 30 Días', intermediate: 'Plan Signature Pro ($1,990 MXN/mes)', elite: 'Plan Atelier Elite ($3,290 MXN/mes)' };
 
     let upgradeOfferName = '';
-    let discountPct = 0;
-    let promoPrice = 0;
+    let discountPct = 10;
     let benefitsList = '';
 
-    if (currentTier === 'basic') {
-        // Essential -> Signature Pro (15% OFF = $1,275 MXN) or Atelier Elite (20% OFF = $2,240 MXN)
+    if (currentTier === 'trial_30_days' || currentTier === 'basic' || currentTier === 'single_wedding') {
         upgradeOfferName = 'Plan Signature Pro (15% OFF) o Plan Atelier Elite (20% OFF)';
-        discountPct = 15;
         benefitsList = `
-OPCIÓN A) PLAN SIGNATURE PRO (1 a 10 Bodas · Hasta 100 Invitados c/u)
-• Precio de lista regular: $1,500 MXN / mes
-• TU PRECIO ESPECIAL DE LEALTAD (15% OFF): $1,275 MXN / mes (Ahorras $225 MXN al mes)
-• Módulos desbloqueados: Acomodo de Mesas 2D Interactivo con Sillas, WhatsApp Masivo con Blindaje Antispam, Álbum Colaborativo QR en Vivo y Playlist para el DJ.
+OPCIÓN A) PLAN SIGNATURE PRO (1 a 10 Bodas Simultáneas)
+• Precio de lista regular: $1,990 MXN / mes
+• TU PRECIO ESPECIAL DE LEALTAD (15% OFF): $1,690 MXN / mes
+• Incluye: Invitaciones Web, Envíos WhatsApp Meta Cloud API, Mesas 2D, Kanban, Contratos, Hostess QR y Playlist DJ.
 
-OPCIÓN B) PLAN ATELIER ELITE (Hasta 15 Bodas · Invitados Ilimitados · Marca Blanca)
-• Precio de lista regular: $2,800 MXN / mes
-• TU PRECIO ESPECIAL DE LEALTAD (20% OFF): $2,240 MXN / mes (Ahorras $560 MXN al mes)
-• Módulos desbloqueados: Toda la suite ilimitada + Minuta Día D para Staff, Calculadora de Barra & Descorche, Check-in QR Hostess en Puerta y Dominio con Marca Blanca.`;
+OPCIÓN B) PLAN ATELIER ELITE (Hasta 15 Bodas · Marca Blanca Total)
+• Precio de lista regular: $3,290 MXN / mes
+• TU PRECIO ESPECIAL DE LEALTAD (20% OFF): $2,630 MXN / mes
+• Incluye: Toda la suite Signature Pro + Marca Blanca Total, Calculadora de Barra & Vinos, Design Studio, PDFs ilimitados y Soporte VIP.`;
     } else if (currentTier === 'intermediate') {
-        // Signature Pro -> Atelier Elite (10% OFF = $2,520 MXN)
         upgradeOfferName = 'Plan Atelier Elite (10% OFF)';
-        discountPct = 10;
         benefitsList = `
-PLAN ATELIER ELITE (Hasta 15 Bodas · Invitados Ilimitados · Marca Blanca)
-• Precio de lista regular: $2,800 MXN / mes
-• TU PRECIO ESPECIAL DE LEALTAD (10% OFF): $2,520 MXN / mes (Ahorras $280 MXN al mes)
-• Módulos desbloqueados: Toda la suite ilimitada + Minuta Día D para Staff, Calculadora de Barra e Inventario de Botellas, Check-in QR Hostess en Puerta y Personalización con Marca Blanca.`;
+PLAN ATELIER ELITE (Hasta 15 Bodas · Marca Blanca Total)
+• Precio de lista regular: $3,290 MXN / mes
+• TU PRECIO ESPECIAL DE LEALTAD (10% OFF): $2,960 MXN / mes
+• Incluye: Toda la suite ilimitada + Marca Blanca Total de Agencia, Calculadora de Barra, Design Studio, Dossiers PDF y Soporte VIP.`;
     } else {
         alert(`${client.agencyName} ya cuenta con el Plan Atelier Elite (Suite Máxima).`);
         return;

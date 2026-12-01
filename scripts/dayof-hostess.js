@@ -1,6 +1,6 @@
 // ==========================================================================
 // DAY-OF HOSTESS CHECK-IN, CHEF ALLERGIES & RUN OF SHOW ENGINE
-// WITH INTERACTIVE DEMO SANDBOX & PLAN GATING ($800 / $2,000 / $3,500 MXN)
+// WITH INTERACTIVE DEMO SANDBOX & PLAN GATING ($1,990 / $3,290 / $4,820 MXN)
 // ==========================================================================
 
 const HOSTESS_GUESTS_KEY = 'wedding_dayof_guests_db';
@@ -918,7 +918,7 @@ function printVendorsRunOfShow() {
 }
 
 // ==========================================================================
-// SPEI PAYMENT & COMPROBANTE SUBMISSION MODAL ($800 / $2,000 / $3,500)
+// SPEI PAYMENT & COMPROBANTE SUBMISSION MODAL ($1,990 / $3,290 / $4,820 MXN)
 // ==========================================================================
 
 function openSpeiUpgradeModal(selectedTier = 'intermediate') {
@@ -969,10 +969,10 @@ function submitUploadSpeiProof(e) {
 }
 
 function sendSpeiProofByWhatsApp() {
-    const amount = document.getElementById('speiSelectedAmount')?.innerText || '$2,000 MXN';
+    const amount = document.getElementById('speiSelectedAmount')?.innerText || '$1,990 MXN';
     const plan = document.getElementById('speiSelectedPlanName')?.innerText || 'Signature Pro';
     const msg = `¡Hola Luis! 🥂 Acabo de realizar mi transferencia SPEI de ${amount} para activar el *${plan}* en PaseBoda. Adjunto mi comprobante en este chat para autorización.`;
-    window.open(`https://wa.me/528189901122?text=${encodeURIComponent(msg)}`, '_blank');
+    window.open(`https://wa.me/528122199352?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
 // ==========================================================================
