@@ -9,13 +9,28 @@
     },
     "api/create-checkout-session.js": {
       "includeFiles": "kit-bienvenida/**"
-    },
-    "api/charge.js": {
-      "includeFiles": "kit-bienvenida/**"
     }
   },
   "rewrites": [
-    { "source": "/album", "destination": "/album.html" },
-    { "source": "/onboarding", "destination": "/onboarding.html" }
+    {
+      "source": "/api/recover-password",
+      "destination": "/api/auth?route=recover"
+    },
+    {
+      "source": "/api/telegram-alert",
+      "destination": "/api/state?resource=telegram"
+    },
+    {
+      "source": "/api/charge",
+      "destination": "/api/create-checkout-session?route=charge"
+    },
+    {
+      "source": "/album",
+      "destination": "/album.html"
+    },
+    {
+      "source": "/onboarding",
+      "destination": "/onboarding.html"
+    }
   ]
 }

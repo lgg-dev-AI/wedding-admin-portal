@@ -7,8 +7,8 @@ const { sendTransactionalEmail } = require('../lib/mailer');
 // ==========================================================================
 
 const https = require('https');
-const { auditBriefingData, formatTelegramAuditSummary } = require('./briefing-auditor');
-const { buildDossierHtml } = require('./briefing-dossier-builder');
+const { auditBriefingData, formatTelegramAuditSummary } = require('../lib/briefing-auditor');
+const { buildDossierHtml } = require('../lib/briefing-dossier-builder');
 
 function buildBriefingEmailHtml(data, audit) {
     const {

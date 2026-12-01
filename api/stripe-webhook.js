@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { isWebhookProcessed, markWebhookProcessed, getClients, upsertClient, recordPayment } = require('../lib/db');
 const { fulfillPaidCheckout } = require('../lib/activation');
 const { getPlanByKey } = require('../lib/plans');
-const { sendServerTelegram } = require('./telegram-alert');
+const { sendServerTelegram } = require('../lib/telegram');
 
 function readRawBody(req) {
     return new Promise((resolve, reject) => {

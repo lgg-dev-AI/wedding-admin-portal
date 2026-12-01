@@ -1,3 +1,4 @@
+const telegramHandler = require('../lib/telegram');
 // ==========================================================================
 // VERCEL SERVERLESS API: /api/state
 // Sincronización multi-dispositivo en la nube para Clientes, Pagos y Bodas
@@ -25,6 +26,7 @@ module.exports = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
 
     if (req.method === 'OPTIONS') return res.status(200).end();
+    if (req.query && req.query.resource === 'telegram') return await telegramHandler(req, res);
 
     const auth = extractRequestAuth(req);
     if (!auth) {

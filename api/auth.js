@@ -1,3 +1,4 @@
+const recoverPasswordHandler = require('../lib/recover-password');
 // ==========================================================================
 // VERCEL SERVERLESS API: /api/auth
 // Autenticación segura en servidor para Master Dev, Wedding Planners y Novios
@@ -48,6 +49,7 @@ module.exports = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
 
     if (req.method === 'OPTIONS') return res.status(200).end();
+    if (req.query && req.query.route === 'recover') return await recoverPasswordHandler(req, res);
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
 
     try {

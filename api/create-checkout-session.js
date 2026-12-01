@@ -1,3 +1,4 @@
+const legacyChargeHandler = require('../lib/charge');
 // ==========================================================================
 // VERCEL SERVERLESS API: /api/create-checkout-session
 // Crea sesiones reales de Stripe Checkout (Suscripción Mensual/Anual o Pago Único)
@@ -25,6 +26,7 @@ module.exports = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
 
     if (req.method === 'OPTIONS') return res.status(200).end();
+    if (req.query && req.query.route === 'charge') return await legacyChargeHandler(req, res);
 
     try {
         // 1. GET: Verificar sesión de Stripe Checkout al regresar de pagar (?session_id=cs_...)

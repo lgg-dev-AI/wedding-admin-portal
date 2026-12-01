@@ -4,7 +4,7 @@
 // ==========================================================================
 
 const { getRadarLocks, saveRadarLocks } = require('../lib/db');
-const { sendServerTelegram } = require('./telegram-alert');
+const { sendServerTelegram } = require('../lib/telegram');
 
 const DEFAULT_LOCKS = [];
 
