@@ -1,6 +1,6 @@
 // ==========================================================================
-// STRIPE BILLING & INSTANT SUBSCRIPTION ENGINE (ANTIGRAVITY WEB STUDIO)
-// PLANS: ESSENTIAL ($800) | SIGNATURE PRO ($2,000) | ATELIER ELITE ($3,500 MXN)
+// STRIPE BILLING & OFFICIAL CHECKOUT SUBSCRIPTION ENGINE (PASEBODA SAAS)
+// PLANES OFICIALES: SIGNATURE PRO ($1,990/mes) | ATELIER ELITE ($3,290/mes) | PASE BODA ÚNICA ($4,820 MXN)
 // ==========================================================================
 
 const STRIPE_CONFIG = {
@@ -9,21 +9,19 @@ const STRIPE_CONFIG = {
         intermediate: { id: 'price_signature', name: 'Plan Signature Pro (1-10 Bodas · Mensual)', amount: 1990, currency: 'mxn', maxWeddings: 10, period: 'month', durationDays: 30 },
         intermediate_annual: { id: 'price_signature_annual', name: 'Plan Signature Pro (1-10 Bodas · Anual · 2 Meses Gratis)', amount: 19900, currency: 'mxn', maxWeddings: 10, period: 'year', durationDays: 365 },
         elite: { id: 'price_atelier', name: 'Plan Atelier Elite (1-15 Bodas · Marca Blanca · Mensual)', amount: 3290, currency: 'mxn', maxWeddings: 15, period: 'month', durationDays: 30 },
-                elite_annual: { id: 'price_atelier_annual', name: 'Plan Atelier Elite (1-15 Bodas · Marca Blanca · Anual · 2 Meses Gratis)', amount: 32900, currency: 'mxn', maxWeddings: 15, period: 'year', durationDays: 365 },
+        elite_annual: { id: 'price_atelier_annual', name: 'Plan Atelier Elite (1-15 Bodas · Marca Blanca · Anual · 2 Meses Gratis)', amount: 32900, currency: 'mxn', maxWeddings: 15, period: 'year', durationDays: 365 },
         single_wedding: { id: 'price_single_wedding', name: 'Pase Boda Única (1 Evento Exclusivo · 12 Meses)', amount: 4820, currency: 'mxn', maxWeddings: 1, period: 'one_time', durationDays: 365 }
     }
 };
 
 let stripe = null;
-let stripeElements = null;
-let cardElement = null;
 let activeCheckoutPlan = 'intermediate';
 
 function initStripeBilling() {
     if (typeof Stripe !== 'undefined') {
         stripe = Stripe(STRIPE_CONFIG.PUBLISHABLE_KEY);
-        console.log('💎 Stripe Payments initialized with Antigravity Studio credentials');
     }
+    checkStripeCheckoutReturnUrl();
 }
 
 function openStripeCheckoutModal(planTier = 'intermediate', cycle = null) {
@@ -32,7 +30,7 @@ function openStripeCheckoutModal(planTier = 'intermediate', cycle = null) {
         resolvedCycle = currentBillingCycleMode;
     }
     let planKey = planTier;
-    if (resolvedCycle === 'annual' && !planKey.includes('_annual')) {
+    if (resolvedCycle === 'annual' && !planKey.includes('_annual') && planTier !== 'single_wedding') {
         planKey = `${planTier}_annual`;
     } else if (resolvedCycle === 'monthly') {
         planKey = planTier.replace('_annual', '');
@@ -44,21 +42,25 @@ function openStripeCheckoutModal(planTier = 'intermediate', cycle = null) {
     const modal = document.getElementById('modalStripeCheckout');
     if (!modal) return;
 
-    const periodLabel = plan.period === 'one_time' ? 'Pago Único (12 meses de vigencia para 1 sola boda)' : (plan.period === 'year' ? 'año (12 meses · 2 meses gratis)' : 'mes');
-    document.getElementById('stripePlanTitle').innerText = plan.name;
-    document.getElementById('stripePlanPrice').innerText = `${plan.amount.toLocaleString('es-MX')} MXN / ${periodLabel}`;
-    document.getElementById('stripePayBtnText').innerText = `Pagar ${plan.amount.toLocaleString('es-MX')} MXN y Activar`;
+    const periodLabel = plan.period === 'one_time'
+        ? 'Pago Único (12 meses de vigencia para 1 sola boda)'
+        : (plan.period === 'year' ? 'año (12 meses · 2 meses gratis)' : 'mes (renovación automática)');
 
-    // Prefill user email and agency if available
+    const titleEl = document.getElementById('stripePlanTitle');
+    const priceEl = document.getElementById('stripePlanPrice');
+    const btnTextEl = document.getElementById('stripePayBtnText');
+
+    if (titleEl) titleEl.innerText = plan.name;
+    if (priceEl) priceEl.innerText = `$${plan.amount.toLocaleString('es-MX')} MXN / ${periodLabel}`;
+    if (btnTextEl) btnTextEl.innerText = `Continuar a Pago Seguro Stripe ($${plan.amount.toLocaleString('es-MX')} MXN)`;
+
     const activeEmail = sessionStorage.getItem('antigravity_user_email') || sessionStorage.getItem('antigravity_logged_user') || '';
     let activeAgency = sessionStorage.getItem('antigravity_agency_name') || '';
 
     if (!activeAgency && activeEmail) {
         const clients = typeof getClientsDatabase === 'function' ? getClientsDatabase() : [];
-        const client = clients.find(c => c.email.toLowerCase() === activeEmail.toLowerCase());
-        if (client) {
-            activeAgency = client.agencyName;
-        }
+        const client = clients.find(c => (c.email || '').toLowerCase() === activeEmail.toLowerCase());
+        if (client) activeAgency = client.agencyName;
     }
 
     const emailInput = document.getElementById('stripeCardEmail');
@@ -70,7 +72,7 @@ function openStripeCheckoutModal(planTier = 'intermediate', cycle = null) {
         agencyInput.value = activeAgency;
     }
     const phoneInput = document.getElementById('stripeCardPhone');
-    const savedPhone = sessionStorage.getItem('antigravity_reg_phone') || '';
+    const savedPhone = sessionStorage.getItem('antigravity_reg_phone') || sessionStorage.getItem('antigravity_user_phone') || '';
     if (phoneInput && savedPhone) {
         phoneInput.value = savedPhone;
     }
@@ -81,8 +83,7 @@ function openStripeCheckoutModal(planTier = 'intermediate', cycle = null) {
     modal.style.pointerEvents = 'auto';
     modal.style.zIndex = '999999';
 
-    // Mount card element if not mounted
-    setTimeout(mountStripeCardElement, 150);
+    renderStripeHostedNotice(plan);
 }
 
 function closeStripeCheckoutModal() {
@@ -95,69 +96,19 @@ function closeStripeCheckoutModal() {
     }
 }
 
-function mountStripeCardElement() {
+function renderStripeHostedNotice(plan) {
     const cardContainer = document.getElementById('stripeCardElementContainer');
     if (!cardContainer) return;
 
-    // If Stripe Elements or fallback is already present, do not rebuild or destroy
-    if (cardContainer.querySelector('.StripeElement') || cardContainer.querySelector('#fallbackCardNum')) {
-        return;
-    }
+    const modeBadge = plan && plan.period === 'one_time'
+        ? '🔒 Cobro único seguro · Vigencia de 12 meses'
+        : '🔄 Suscripción automática con factura y cancelación en 1 clic';
 
-    if (!stripe && typeof Stripe !== 'undefined') {
-        stripe = Stripe(STRIPE_CONFIG.PUBLISHABLE_KEY);
-    }
-
-    if (stripe) {
-        try {
-            if (!stripeElements) {
-                stripeElements = stripe.elements();
-            }
-            cardContainer.innerHTML = '';
-            cardElement = stripeElements.create('card', {
-                style: {
-                    base: {
-                        color: '#0f172a',
-                        fontFamily: 'Plus Jakarta Sans, sans-serif',
-                        fontSmoothing: 'antialiased',
-                        fontSize: '15px',
-                        '::placeholder': { color: '#94a3b8' }
-                    },
-                    invalid: {
-                        color: '#ef4444',
-                        iconColor: '#ef4444'
-                    }
-                },
-                hidePostalCode: false
-            });
-            cardElement.mount('#stripeCardElementContainer');
-
-            cardElement.on('change', function(event) {
-                const displayError = document.getElementById('stripeCardErrors');
-                if (displayError) {
-                    if (event.error) {
-                        displayError.innerText = `⚠️ ${event.error.message}`;
-                        displayError.style.display = 'block';
-                    } else {
-                        displayError.innerText = '';
-                        displayError.style.display = 'none';
-                    }
-                }
-            });
-            return;
-        } catch (err) {
-            console.warn('Stripe Elements initialization fallback:', err);
-        }
-    }
-
-    // Fallback if Stripe script is delayed or blocked by adblocker
     cardContainer.innerHTML = `
-        <div style="display:flex; flex-direction:column; gap:8px;">
-            <input type="text" id="fallbackCardNum" class="form-input" placeholder="Número de Tarjeta (ej. 4242 4242 4242 4242)" value="4242 4242 4242 4242" style="font-family:monospace; letter-spacing:1px;" required>
-            <div style="display:flex; gap:8px;">
-                <input type="text" id="fallbackCardExp" class="form-input" placeholder="MM/AA" value="12/28" style="width:50%; font-family:monospace;" required>
-                <input type="text" id="fallbackCardCvc" class="form-input" placeholder="CVC (123)" value="123" style="width:50%; font-family:monospace;" required>
-            </div>
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:12px 14px; font-size:0.8rem; color:#334155; line-height:1.45;">
+            <div style="font-weight:800; color:#0f172a; margin-bottom:4px;">🛡️ Pasarela Oficial Stripe Checkout (PCI-DSS Nivel 1)</div>
+            <div>Al continuar serás redirigido a la página cifrada de <strong>Stripe</strong> para ingresar tu tarjeta real con soporte 3D Secure bancario. Al confirmarse tu pago recibirás automáticamente tu <strong>Kit de Bienvenida (.pptx + Plantilla Excel)</strong> en tu correo.</div>
+            <div style="margin-top:6px; font-size:0.74rem; color:#0369a1; font-weight:700;">${modeBadge}</div>
         </div>
     `;
 }
@@ -166,41 +117,18 @@ async function handleStripePaymentSubmit(e) {
     if (e) e.preventDefault();
     const btn = document.getElementById('btnSubmitStripePay');
     const displayError = document.getElementById('stripeCardErrors');
-    const email = document.getElementById('stripeCardEmail')?.value.trim().toLowerCase();
-    const agencyName = document.getElementById('stripeCardAgency')?.value.trim() || 'Agencia Wedding Planner';
-    const rawPhone = document.getElementById('stripeCardPhone')?.value.trim() || '';
+    const email = (document.getElementById('stripeCardEmail')?.value || '').trim().toLowerCase();
+    const agencyName = (document.getElementById('stripeCardAgency')?.value || '').trim() || 'Agencia Wedding Planner';
+    const rawPhone = (document.getElementById('stripeCardPhone')?.value || '').trim();
     const cleanPhone = rawPhone.replace(/\D/g, '');
 
-    // CANDADO ANTI-ABUSO PARA PASE BODA ÚNICA:
-    // Evitar que una misma Wedding Planner use múltiples correos con el mismo número telefónico
-    if (activeCheckoutPlan === 'single_wedding') {
-        if (!cleanPhone || cleanPhone.length < 8) {
-            alert('Por favor ingresa un número de teléfono celular / WhatsApp válido para registrar tu boda.');
-            if (btn) { btn.disabled = false; btn.innerHTML = '<span>Pagar $4,820 MXN y Activar</span>'; }
-            return;
-        }
-
-        const clientsDb = typeof getClientsDatabase === 'function' ? getClientsDatabase() : [];
-        const duplicatePhone = clientsDb.find(c => 
-            c.planTier === 'single_wedding' && 
-            c.paymentStatus === 'paid' && 
-            !c.isSuspended && 
-            (c.phone || '').replace(/\D/g, '') === cleanPhone &&
-            c.email.toLowerCase() !== email.toLowerCase()
-        );
-
-        if (duplicatePhone) {
-            if (displayError) {
-                displayError.innerText = '⚠️ Este número de WhatsApp ya cuenta con un Pase Boda Única activo en otra cuenta. Para coordinar múltiples bodas, tu perfil corresponde a una agencia; por favor adquiere el Plan Signature Pro.';
-                displayError.style.display = 'block';
-            }
-            if (btn) { btn.disabled = false; btn.innerHTML = '<span>Pagar $4,820 MXN y Activar</span>'; }
-            return;
-        }
+    if (!email || !email.includes('@')) {
+        alert('Por favor ingresa tu correo electrónico válido para vincular tu suscripción y enviarte el Kit de Bienvenida.');
+        return;
     }
 
-    if (!email) {
-        alert('Por favor ingresa tu correo electrónico.');
+    if (activeCheckoutPlan === 'single_wedding' && cleanPhone.length < 8) {
+        alert('Por favor ingresa un número de teléfono celular / WhatsApp válido para registrar tu Pase Boda Única.');
         return;
     }
 
@@ -210,202 +138,118 @@ async function handleStripePaymentSubmit(e) {
     }
 
     const plan = STRIPE_CONFIG.PLANS[activeCheckoutPlan] || STRIPE_CONFIG.PLANS.intermediate;
+    const regPassword = sessionStorage.getItem('antigravity_reg_password') || '';
+    const regPlanner = sessionStorage.getItem('antigravity_reg_planner') || agencyName;
 
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<span>⚡ Conectando con Stripe y autorizando...</span>';
+        btn.innerHTML = '<span>🔒 Generando sesión segura en Stripe...</span>';
     }
 
     try {
-        // Ejecutar PaymentIntent oficial en los servidores de Stripe vía /api/charge
-        let receiptFolio = `pi_test_${Date.now().toString().slice(-6)}`;
-        let stripeDashboardUrl = 'https://dashboard.stripe.com/test/payments';
-
-        const apiRes = await fetch('/api/charge', {
+        const res = await fetch('/api/create-checkout-session', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                amount: plan.amount,
-                currency: 'mxn',
-                email: email,
-                agencyName: agencyName,
-                planName: plan.name,
-                paymentMethod: 'pm_card_visa'
+                planKey: activeCheckoutPlan,
+                email,
+                agencyName,
+                plannerName: regPlanner,
+                phone: rawPhone,
+                password: regPassword
             })
         });
 
-        const apiData = await apiRes.json();
-        if (apiData && apiData.success && apiData.id) {
-            receiptFolio = apiData.id;
-            stripeDashboardUrl = apiData.stripeUrl || `https://dashboard.stripe.com/test/payments/${apiData.id}`;
-        } else if (apiData && apiData.error) {
-            throw new Error(apiData.error);
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.checkoutUrl) {
+            throw new Error(data.error || 'No se pudo iniciar la sesión de pago en Stripe.');
         }
 
-        const durationDays = plan.durationDays || (plan.period === 'year' ? 365 : 30);
-        const nextDate = new Date();
-        nextDate.setDate(nextDate.getDate() + durationDays);
-        const nextDueDateStr = nextDate.toISOString().split('T')[0];
-        const baseTier = activeCheckoutPlan.replace('_annual', '');
-
-        // 1. Guardar cliente en la base de datos
-        const clients = typeof getClientsDatabase === 'function' ? getClientsDatabase() : [];
-        let existingClient = clients.find(c => c.email.toLowerCase() === email);
-
-        const regPassword = sessionStorage.getItem('antigravity_reg_password') || '';
-        const regPlanner = sessionStorage.getItem('antigravity_reg_planner') || agencyName;
-        const regPhone = sessionStorage.getItem('antigravity_reg_phone') || '+52 81 0000 0000';
-
-        if (existingClient) {
-            existingClient.planTier = baseTier;
-            existingClient.billingCycle = plan.period || "month";
-            existingClient.monthlyFee = plan.amount;
-            existingClient.maxWeddings = plan.maxWeddings;
-            existingClient.paymentStatus = 'paid';
-            existingClient.isSuspended = false;
-            existingClient.lastPaymentDate = new Date().toISOString().split('T')[0];
-            existingClient.nextDueDate = nextDueDateStr;
-            existingClient.suspensionNotice = '';
-            existingClient.status = 'active';
-            if (regPassword) {
-                existingClient.hasPermanentPassword = true;
-                existingClient.permanentPassword = regPassword;
-            }
-        } else {
-            const newClient = {
-                id: 'client_' + Date.now(),
-                agencyName: agencyName,
-                plannerName: regPlanner,
-                email: email,
-                phone: regPhone,
-                planTier: baseTier,
-                billingCycle: plan.period || "month",
-                maxWeddings: plan.maxWeddings,
-                monthlyFee: plan.amount,
-                billingCycleDay: new Date().getDate(),
-                lastPaymentDate: new Date().toISOString().split('T')[0],
-                nextDueDate: nextDueDateStr,
-                paymentStatus: 'paid',
-                isSuspended: false,
-                suspensionNotice: '',
-                tempPassword: 'WP-' + Math.floor(1000 + Math.random() * 9000),
-                tempPassUsesLeft: 3,
-                hasPermanentPassword: !!regPassword,
-                permanentPassword: regPassword,
-                createdAt: new Date().toISOString().split('T')[0],
-                status: 'active'
-            };
-            clients.unshift(newClient);
-        }
-
-        if (typeof saveClientsDatabase === 'function') {
-            saveClientsDatabase(clients);
-        }
-
-        // 1. Limpiar completamente los estados de demo y prueba de 15 días para activar la cuenta de pago
-        sessionStorage.removeItem('antigravity_demo_mode');
-        sessionStorage.removeItem('antigravity_is_demo_trial');
-        sessionStorage.removeItem('antigravity_is_trial');
-        sessionStorage.removeItem('antigravity_is_trial_expired');
-        sessionStorage.removeItem('antigravity_role');
-        const freezeModal = document.getElementById('modalTrialExpiredFreeze');
-        if (freezeModal) freezeModal.style.display = 'none';
-        const lockedModal = document.getElementById('modalTrialFeatureLocked');
-        if (lockedModal) lockedModal.style.display = 'none';
-        sessionStorage.setItem('antigravity_wedding_session', 'authenticated');
-        sessionStorage.setItem('antigravity_logged_user', email);
-        sessionStorage.setItem('antigravity_user_email', email);
-        sessionStorage.setItem('antigravity_user_role', 'planner');
-        sessionStorage.setItem('antigravity_agency_name', agencyName);
-        sessionStorage.setItem('antigravity_last_activity', Date.now().toString());
-
-        // Ocultar banner flotante de demo
-        const demoBanner = document.getElementById('demoFloatingBanner');
-        if (demoBanner) demoBanner.style.display = 'none';
-
-        // Establecer el plan activo en el almacenamiento local y en el estado de la boda
-        localStorage.setItem('wedding_subscription_tier', baseTier);
-        localStorage.setItem('wedding_subscription_cycle', plan.period || 'month');
-        localStorage.setItem('wedding_subscription_status', 'active');
-        localStorage.setItem('wedding_subscription_start_date', new Date().toISOString().split('T')[0]);
-        localStorage.removeItem('wedding_subscription_cancelled_at');
-        localStorage.removeItem('wedding_subscription_period_end');
-        localStorage.removeItem('wedding_subscription_cancel_reason');
-        if (typeof currentData !== 'undefined' && currentData) {
-            if (!currentData.couplePermissions) currentData.couplePermissions = {};
-            currentData.couplePermissions.planTier = activeCheckoutPlan;
-            if (typeof saveWeddingState === 'function') {
-                saveWeddingState(currentWeddingId, currentData);
-            }
-        }
-
-        // Actualización y renderizado en vivo de la suite
-        if (typeof renderSettingsTab === 'function') {
-            renderSettingsTab();
-        }
-        if (typeof populateWeddingSelectorForUser === 'function') {
-            populateWeddingSelectorForUser();
-        }
-        if (typeof applyRoleVisibility === 'function') {
-            applyRoleVisibility();
-        }
-        if (typeof applyVisibilityToCoupleView === 'function') {
-            applyVisibilityToCoupleView();
-        }
-
-        // 2. Registrar en el Libro de Ingresos de Master Developer
-        if (typeof recordPaymentInHistory === 'function') {
-            recordPaymentInHistory({
-                id: receiptFolio,
-                date: new Date().toISOString(),
-                agencyName: agencyName,
-                email: email,
-                planTier: activeCheckoutPlan,
-                planName: plan.name,
-                amount: plan.amount,
-                currency: 'MXN',
-                method: 'Stripe Tarjeta (Nu Bank / Akala)',
-                status: 'succeeded',
-                stripeUrl: stripeDashboardUrl
-            });
-        }
-
-        // 2.1 Enviar Notificación Instantánea a Telegram
-        if (typeof sendTelegramSubscriptionAlert === 'function') {
-            try {
-                sendTelegramSubscriptionAlert({
-                    agencyName: agencyName,
-                    email: email,
-                    planTier: activeCheckoutPlan,
-                    planName: plan.name,
-                    amount: plan.amount,
-                    currency: 'MXN',
-                    folio: receiptFolio,
-                    method: 'Stripe Tarjeta'
-                });
-            } catch (tgErr) {
-                console.warn('Telegram alert skipped or error:', tgErr);
-            }
-        }
-
-        // 3. Cerrar checkout y mostrar modal de éxito con el folio oficial de Stripe
-        closeStripeCheckoutModal();
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = `<span>Pagar $${plan.amount.toLocaleString('es-MX')} MXN y Activar</span>`;
-        }
-
-        openPaymentSuccessModal(agencyName, plan.name, plan.amount, receiptFolio, nextDueDateStr);
-
+        // Redirigir a Stripe Checkout oficial en vivo
+        window.location.href = data.checkoutUrl;
     } catch (err) {
-        console.error('Stripe payment error', err);
+        console.error('Stripe Checkout error:', err);
         if (displayError) {
-            displayError.innerText = `❌ Error en la transacción: ${err.message || 'Verifica los datos de tu tarjeta'}`;
+            displayError.innerText = `❌ ${err.message || 'No fue posible conectar con Stripe.'}`;
             displayError.style.display = 'block';
         }
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = `<span>Reintentar Pago</span>`;
+            btn.innerHTML = `<span>Continuar a Pago Seguro Stripe ($${plan.amount.toLocaleString('es-MX')} MXN)</span>`;
+        }
+    }
+}
+
+async function checkStripeCheckoutReturnUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('stripe_checkout');
+    const sessionId = params.get('session_id');
+
+    if (!status) return;
+
+    // Limpiar parámetros de la URL sin recargar la página
+    const cleanUrl = window.location.pathname;
+    window.history.replaceState({}, document.title, cleanUrl);
+
+    if (status === 'cancelled') {
+        if (typeof showToast === 'function') {
+            showToast('ℹ️ El proceso de pago en Stripe fue cancelado. No se realizó ningún cargo.');
+        }
+        return;
+    }
+
+    if (status === 'success' && sessionId) {
+        if (typeof showToast === 'function') {
+            showToast('⏳ Verificando tu pago con Stripe y activando tu cuenta...');
+        }
+
+        try {
+            const res = await fetch(`/api/create-checkout-session?session_id=${encodeURIComponent(sessionId)}`);
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                throw new Error(data.error || 'Aún estamos confirmando tu pago.');
+            }
+
+            if (window.PASEBODA_CLOUD) {
+                window.PASEBODA_CLOUD.setToken(data.token);
+                window.PASEBODA_CLOUD.applyHydratedPayload(data);
+            }
+
+            const client = data.client || {};
+            sessionStorage.removeItem('antigravity_demo_mode');
+            sessionStorage.removeItem('antigravity_is_demo_trial');
+            sessionStorage.removeItem('antigravity_is_trial');
+            sessionStorage.removeItem('antigravity_is_trial_expired');
+            sessionStorage.setItem('antigravity_wedding_session', 'authenticated');
+            sessionStorage.setItem('antigravity_logged_user', client.email || '');
+            sessionStorage.setItem('antigravity_user_email', client.email || '');
+            sessionStorage.setItem('antigravity_user_role', 'planner');
+            sessionStorage.setItem('antigravity_agency_name', client.agencyName || '');
+            sessionStorage.setItem('antigravity_last_activity', Date.now().toString());
+
+            if (client.planTier) {
+                localStorage.setItem('wedding_subscription_tier', client.planTier);
+                localStorage.setItem('wedding_subscription_status', 'active');
+            }
+
+            const demoBanner = document.getElementById('demoFloatingBanner');
+            if (demoBanner) demoBanner.style.display = 'none';
+
+            if (typeof hideAuthOverlays === 'function') hideAuthOverlays();
+            if (typeof applyRoleVisibility === 'function') applyRoleVisibility();
+            if (typeof populateWeddingSelectorForUser === 'function') populateWeddingSelectorForUser();
+            if (typeof renderSettingsTab === 'function') renderSettingsTab();
+
+            openPaymentSuccessModal(
+                client.agencyName || 'Tu Agencia',
+                data.planName || 'Plan PaseBoda',
+                data.amount || 0,
+                data.folio || sessionId,
+                data.nextDueDate || ''
+            );
+        } catch (err) {
+            console.error('Error verificando retorno de Stripe:', err);
+            alert(`Tu pago está siendo procesado por Stripe (${err.message}). Inicia sesión en unos segundos.`);
         }
     }
 }
@@ -414,10 +258,15 @@ function openPaymentSuccessModal(agencyName, planName, amount, folio, nextDueDat
     const modal = document.getElementById('modalStripeSuccess');
     if (!modal) return;
 
-    document.getElementById('successFolioText').innerText = folio;
-    document.getElementById('successPlanText').innerText = planName;
-    document.getElementById('successAmountText').innerText = `$${amount.toLocaleString('es-MX')} MXN`;
-    document.getElementById('successValidUntilText').innerText = nextDueDate;
+    const fEl = document.getElementById('successFolioText');
+    const pEl = document.getElementById('successPlanText');
+    const aEl = document.getElementById('successAmountText');
+    const vEl = document.getElementById('successValidUntilText');
+
+    if (fEl) fEl.innerText = folio;
+    if (pEl) pEl.innerText = planName;
+    if (aEl) aEl.innerText = `$${Number(amount || 0).toLocaleString('es-MX')} MXN`;
+    if (vEl) vEl.innerText = nextDueDate;
 
     modal.classList.add('active');
     modal.style.display = 'flex';
@@ -426,7 +275,7 @@ function openPaymentSuccessModal(agencyName, planName, amount, folio, nextDueDat
     modal.style.zIndex = '999999';
 
     if (typeof showToast === 'function') {
-        showToast(`🎉 ¡Pago aprobado con Stripe! Membresía activada hasta ${nextDueDate}`);
+        showToast(`🎉 ¡Pago aprobado! Enviamos tu Kit de Bienvenida a tu correo.`);
     }
 }
 
@@ -437,32 +286,14 @@ function closePaymentSuccessModal() {
         modal.style.display = 'none';
     }
 
-    const activeEmail = (sessionStorage.getItem('antigravity_user_email') || 
-                         sessionStorage.getItem('antigravity_logged_user') || 
-                         document.getElementById('stripeCardEmail')?.value || '').trim().toLowerCase();
-
-    sessionStorage.removeItem('antigravity_demo_mode');
-    sessionStorage.removeItem('antigravity_is_demo_trial');
-    sessionStorage.removeItem('antigravity_role');
-    sessionStorage.setItem('antigravity_wedding_session', 'authenticated');
-    sessionStorage.setItem('antigravity_user_role', 'planner');
-    if (activeEmail) {
-        sessionStorage.setItem('antigravity_logged_user', activeEmail);
-        sessionStorage.setItem('antigravity_user_email', activeEmail);
-    }
-
-    const demoBanner = document.getElementById('demoFloatingBanner');
-    if (demoBanner) demoBanner.style.display = 'none';
-
     if (typeof hideAuthOverlays === 'function') hideAuthOverlays();
     if (typeof applyRoleVisibility === 'function') applyRoleVisibility();
     if (typeof setRole === 'function') setRole('planner');
     if (typeof renderSettingsTab === 'function') renderSettingsTab();
     if (typeof populateWeddingSelectorForUser === 'function') populateWeddingSelectorForUser();
     if (typeof showTab === 'function') showTab('dashboard');
-    if (typeof showToast === 'function') showToast('🌟 ¡Plan activado exitosamente! Tu suite de PaseBoda está lista.');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    setTimeout(initStripeBilling, 300);
+    setTimeout(initStripeBilling, 250);
 });

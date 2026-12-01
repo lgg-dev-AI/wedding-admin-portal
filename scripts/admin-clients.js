@@ -24,10 +24,10 @@ const INITIAL_CLIENTS_DATA = [
         paymentStatus: 'paid',
         isSuspended: false,
         suspensionNotice: '',
-        tempPassword: 'KTPLANNER',
+        tempPassword: '',
         tempPassUsesLeft: 999,
         hasPermanentPassword: true,
-        permanentPassword: 'KTPLANNER',
+        permanentPassword: '',
         createdAt: '2026-11-27',
         status: 'active',
         canSendWhatsApp: true,
@@ -49,7 +49,7 @@ const INITIAL_CLIENTS_DATA = [
         paymentStatus: 'reminder_3w', // 3 weeks reached (due in ~7 days)
         isSuspended: false,
         suspensionNotice: '',
-        tempPassword: 'AURA-7821',
+        tempPassword: '',
         tempPassUsesLeft: 3,
         hasPermanentPassword: false,
         permanentPassword: '',
@@ -71,7 +71,7 @@ const INITIAL_CLIENTS_DATA = [
         paymentStatus: 'due_72h', // Due in 72 hours (3 days)
         isSuspended: false,
         suspensionNotice: '',
-        tempPassword: 'ELITE-9904',
+        tempPassword: '',
         tempPassUsesLeft: 1,
         hasPermanentPassword: false,
         permanentPassword: '',
@@ -93,10 +93,10 @@ const INITIAL_CLIENTS_DATA = [
         paymentStatus: 'due_24h', // Due in 24 hours
         isSuspended: false,
         suspensionNotice: 'Mañana a las 18:00 hrs',
-        tempPassword: 'BOUT-3310',
+        tempPassword: '',
         tempPassUsesLeft: 0,
         hasPermanentPassword: true,
-        permanentPassword: 'Password2026*',
+        permanentPassword: '',
         createdAt: '2026-09-01',
         status: 'active'
     },
@@ -115,10 +115,10 @@ const INITIAL_CLIENTS_DATA = [
         paymentStatus: 'paid',
         isSuspended: false,
         suspensionNotice: '',
-        tempPassword: 'ATELIER-2027',
+        tempPassword: '',
         tempPassUsesLeft: 3,
         hasPermanentPassword: true,
-        permanentPassword: 'Mariana2027*',
+        permanentPassword: '',
         createdAt: '2026-10-20',
         status: 'active'
     }
@@ -150,6 +150,9 @@ function getClientsDatabase() {
 
 function saveClientsDatabase(clients) {
     localStorage.setItem(CLIENTS_STORAGE_KEY, JSON.stringify(clients));
+    if (window.PASEBODA_CLOUD && typeof window.PASEBODA_CLOUD.syncClientsToCloud === 'function') {
+        window.PASEBODA_CLOUD.syncClientsToCloud(clients);
+    }
     renderClientsDashboard();
     if (typeof renderDevAnalyticsDashboard === 'function') renderDevAnalyticsDashboard();
 }
@@ -158,18 +161,21 @@ function saveClientsDatabase(clients) {
  * AUTO-PURGE & SYNC ENGINE PARA MÁSTER DEV
  * Limpia localStorage de antigravity_clients_db y recarga la versión fresca del código
  */
-function refreshAndPurgeClientsCache(silent = false) {
+async function refreshAndPurgeClientsCache(silent = false) {
     try {
         localStorage.removeItem(CLIENTS_STORAGE_KEY);
+        if (window.PASEBODA_CLOUD && typeof window.PASEBODA_CLOUD.hydrateFromServer === 'function') {
+            await window.PASEBODA_CLOUD.hydrateFromServer();
+        }
         const fresh = getClientsDatabase();
         if (typeof renderClientsDashboard === 'function') renderClientsDashboard();
         if (typeof renderDevAnalyticsDashboard === 'function') renderDevAnalyticsDashboard();
         if (!silent && typeof showToast === 'function') {
-            showToast(`🔄 Caché purgada: ${fresh.length} agencias sincronizadas al 100%.`);
+            showToast(`🔄 Sincronización completada: ${fresh.length} agencias cargadas desde la nube.`);
         }
         return fresh;
     } catch (err) {
-        console.error('Error al purgar caché de clientes:', err);
+        console.error('Error al sincronizar caché de clientes:', err);
     }
 }
 window.refreshAndPurgeClientsCache = refreshAndPurgeClientsCache;
@@ -482,6 +488,9 @@ function renderClientsDashboard() {
                     </button>
                     <button class="btn-dev-action-mini ${lockBtnClass}" onclick="toggleClientSuspension('${c.id}')" title="${c.isSuspended ? 'Reactivar acceso' : 'Bloquear acceso por falta de pago'}">
                         <span>${lockBtnLabel}</span>
+                    </button>
+                    <button class="btn-dev-action-mini" style="background:#ecfdf5; color:#047857; border:1px solid #6ee7b7; font-weight:800;" onclick="dispatchClientWelcomeKitManual('${c.id}')" title="Enviar Kit de Bienvenida (.PPTX + Plantilla Excel) por correo">
+                        <span>📦 Kit</span>
                     </button>
                     <button class="btn-dev-action-mini neutral" onclick="copyClientWelcomeMessage('${c.id}')" title="Copiar credenciales">
                         <span>📋</span>
@@ -1459,3 +1468,49 @@ window.handleQuickTrialProvision = handleQuickTrialProvision;
 window.extendClientTrial30Days = extendClientTrial30Days;
 window.copyTrialWelcomeMessage = copyTrialWelcomeMessage;
 
+
+
+async function dispatchClientWelcomeKitManual(clientId) {
+    const clients = getClientsDatabase();
+    const client = clients.find(c => c.id === clientId);
+    if (!client) return;
+
+    if (!confirm(`¿Deseas enviar el Kit Oficial de Bienvenida (Guía .PPTX + Plantilla Excel) al correo ${client.email}?`)) {
+        return;
+    }
+
+    const token = window.PASEBODA_CLOUD ? window.PASEBODA_CLOUD.getToken() : '';
+    if (typeof showToast === 'function') showToast(`📦 Enviando Kit de Bienvenida a ${client.email}...`);
+
+    try {
+        const planTitle = client.planTier === 'elite'
+            ? 'Plan Atelier Elite'
+            : (client.planTier === 'single_wedding' ? 'Pase Boda Única' : 'Plan Signature Pro');
+
+        const res = await fetch('/api/send-welcome-kit', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                email: client.email,
+                agencyName: client.agencyName,
+                plannerName: client.plannerName || client.agencyName,
+                planName: planTitle,
+                nextDueDate: client.nextDueDate || ''
+            })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            if (typeof showToast === 'function') {
+                showToast(`✅ Kit de Bienvenida entregado exitosamente a ${client.email}`);
+            }
+        } else {
+            alert(`⚠️ Aviso al enviar correo: ${data.error || 'Verifica los registros DNS de paseboda.com en Resend.'}`);
+        }
+    } catch (err) {
+        alert(`❌ Error de red al enviar el Kit de Bienvenida: ${err.message}`);
+    }
+}
+window.dispatchClientWelcomeKitManual = dispatchClientWelcomeKitManual;

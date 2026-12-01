@@ -1,3 +1,4 @@
+const { sendTransactionalEmail } = require('../lib/mailer');
 // ==========================================================================
 // VERCEL SERVERLESS FUNCTION: /api/send-briefing
 // Performs 8-block automated audit, generates luxury standalone HTML dossier,
@@ -124,8 +125,9 @@ function buildBriefingEmailHtml(data, audit) {
 
 // Send push notification & document file directly to Luis via Telegram
 async function triggerTelegramNotification(data, audit, dossierHtml) {
-    const botToken = '8805191453:AAEMzlCf11tzcD8PK6OL7UtEzIY-UZeWZ0A';
-    const chatId = '1374411558';
+    const botToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
+    if (!botToken || !chatId) return { ok: false, skipped: true };
 
     const {
         couple = 'Pareja',
@@ -218,57 +220,28 @@ module.exports = async (req, res) => {
             console.warn('Telegram trigger error:', tgErr);
         }
 
-        // 4. Dispatch email via Resend with attached Dossier
-        const resendApiKey = process.env.RESEND_API_KEY;
+        // 4. Dispatch email via centralized Resend mailer (PaseBoda <bienvenida@paseboda.com>)
         let emailDeliveredExternally = false;
-
-        if (resendApiKey) {
-            try {
-                const emailHtml = buildBriefingEmailHtml(body, audit);
-                const targetRecipients = ['antigravitywebstudio@hotmail.com', 'luis.gongarza@gmail.com'];
-                if (plannerEmail && !targetRecipients.includes(plannerEmail)) {
-                    targetRecipients.push(plannerEmail);
-                }
-
-                for (const recipient of targetRecipients) {
-                    const resendPayload = JSON.stringify({
-                        from: 'PaseBoda <onboarding@resend.dev>',
-                        to: [recipient],
-                        subject: `💍 [Expediente Auditado] Boda ${couple} · Planner ${planner} (${audit.score} Bloques)`,
-                        html: emailHtml,
-                        attachments: [
-                            {
-                                filename: dossierFileName,
-                                content: Buffer.from(dossierHtml).toString('base64')
-                            }
-                        ]
-                    });
-
-                    const singleResp = await new Promise((resolve) => {
-                        const rReq = https.request('https://api.resend.com/emails', {
-                            method: 'POST',
-                            headers: {
-                                'Authorization': `Bearer ${resendApiKey}`,
-                                'Content-Type': 'application/json',
-                                'Content-Length': Buffer.byteLength(resendPayload)
-                            }
-                        }, (rRes) => {
-                            let data = '';
-                            rRes.on('data', chunk => data += chunk);
-                            rRes.on('end', () => resolve({ status: rRes.statusCode, data }));
-                        });
-                        rReq.on('error', (err) => resolve({ error: err.message }));
-                        rReq.write(resendPayload);
-                        rReq.end();
-                    });
-
-                    if (singleResp && singleResp.status >= 200 && singleResp.status < 300) {
-                        emailDeliveredExternally = true;
-                    }
-                }
-            } catch (pErr) {
-                console.warn('Resend email error:', pErr);
+        try {
+            const emailHtml = buildBriefingEmailHtml(body, audit);
+            const targetRecipients = ['antigravitywebstudio@hotmail.com', 'luis.gongarza@gmail.com'];
+            if (plannerEmail && !targetRecipients.includes(plannerEmail)) {
+                targetRecipients.push(plannerEmail);
             }
+            const mailRes = await sendTransactionalEmail({
+                to: targetRecipients,
+                subject: `💍 [Expediente Auditado] Boda ${couple} · Planner ${planner} (${audit.score} Bloques)`,
+                html: emailHtml,
+                attachments: [
+                    {
+                        filename: dossierFileName,
+                        content: Buffer.from(dossierHtml).toString('base64')
+                    }
+                ]
+            });
+            emailDeliveredExternally = Boolean(mailRes && mailRes.ok);
+        } catch (pErr) {
+            console.warn('Resend email error:', pErr);
         }
 
         return res.status(200).json({

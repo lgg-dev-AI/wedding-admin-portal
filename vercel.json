@@ -1,5 +1,19 @@
 {
   "cleanUrls": true,
+  "functions": {
+    "api/send-welcome-kit.js": {
+      "includeFiles": "kit-bienvenida/**"
+    },
+    "api/stripe-webhook.js": {
+      "includeFiles": "kit-bienvenida/**"
+    },
+    "api/create-checkout-session.js": {
+      "includeFiles": "kit-bienvenida/**"
+    },
+    "api/charge.js": {
+      "includeFiles": "kit-bienvenida/**"
+    }
+  },
   "rewrites": [
     { "source": "/album", "destination": "/album.html" },
     { "source": "/onboarding", "destination": "/onboarding.html" }

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles/admin.css?v=20261130_csv_v1">
+    <link rel="stylesheet" href="styles/admin.css?v=20261201_prod_v1">
     <script src="https://js.stripe.com/v3/"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1924,7 +1924,7 @@
                             <label style="display:block; font-size:0.8rem; font-weight:700; color:#334155; margin-bottom:6px;">
                                 🔑 Telegram Bot Token (Por defecto @WeddingOs_bot)
                             </label>
-                            <input type="password" id="telegramBotTokenInput" placeholder="8805191453:AAEMzlCf11tzcD8PK6OL7UtEzIY-UZeWZ0A" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; font-family:monospace; font-size:0.85rem;" autocomplete="off">
+                            <input type="password" id="telegramBotTokenInput" placeholder="Protegido en servidor (process.env.TELEGRAM_BOT_TOKEN)" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; font-family:monospace; font-size:0.85rem;" autocomplete="off">
                             <span class="text-xs text-muted" style="display:block; margin-top:4px;">Token configurado para tu bot <b>@WeddingOs_bot</b>.</span>
                         </div>
                         <div class="form-group" style="margin:0;">
@@ -4095,22 +4095,23 @@
     <div id="toastNotification" class="toast-notification"></div>
 
             <!-- APP ENGINE SCRIPTS -->
-    <script src="scripts/admin-data.js?v=20261025_planner_shield_v9"></script>
-    <script src="scripts/admin-dispatch.js?v=20261104_slots_v1"></script>
-    <script src="scripts/admin-radar.js?v=20261104_radar_v18"></script>
-    <script src="scripts/admin-settings.js?v=20261025_planner_shield_v9"></script>
-    <script src="scripts/admin-album-playlist.js?v=20261025_planner_shield_v9"></script>
-    <script src="scripts/admin-seating.js?v=20261028_convocatoria_v3"></script>
-    <script src="scripts/admin-dayof.js?v=20261025_planner_shield_v9"></script>
-    <script src="scripts/admin-barcalc.js?v=20261025_planner_shield_v9"></script>
-    <script src="scripts/admin-vendors.js?v=20261026_timeline_v1"></script>
-    <script src="scripts/admin-finance.js?v=20261025_planner_shield_v9"></script>
-    <script src="scripts/admin-pdf-reports.js?v=20261025_planner_shield_v9"></script>
-    <script src="scripts/admin-kanban.js?v=20261026_kanban_v1"></script>
-    <script src="scripts/admin-budget-estimator.js?v=20261026_print_fix_v1"></script>
-    <script src="scripts/admin-contracts.js?v=20261026_widescreen_v9"></script>
-    <script src="scripts/admin-design-studio.js?v=20261026_print_fix_v1"></script>
-    <script src="scripts/admin-app.js?v=20261130_csv_v1"></script>
+    <script src="scripts/cloud-sync.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-data.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-dispatch.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-radar.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-settings.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-album-playlist.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-seating.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-dayof.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-barcalc.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-vendors.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-finance.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-pdf-reports.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-kanban.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-budget-estimator.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-contracts.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-design-studio.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-app.js?v=20261201_prod_v1"></script>
 
     <!-- BATCH DISPATCH EXECUTION MODAL -->
     <div id="batchDispatchModal" class="app-modal-overlay">
@@ -4305,7 +4306,7 @@
         </div>
     </div>
 
-    <script src="scripts/admin-backup.js"></script>
+    <script src="scripts/admin-backup.js?v=20261201_prod_v1"></script>
 
     <!-- MODAL: EDITAR / CONFIGURAR MESA (FORMAS & CAPACIDAD) -->
     <div id="modalEditTable" class="app-modal-overlay">
@@ -6742,13 +6743,13 @@
     </a>
 
     <!-- CLIENTS, AUTH, DAY-OF, TELEGRAM & STRIPE BILLING SCRIPTS -->
-    <script src="scripts/admin-clients.js?v=20261127_kt_v6"></script>
-    <script src="scripts/admin-auth.js?v=20261127_kt_v6"></script>
-    <script src="scripts/dayof-hostess.js?v=20261127_kt_v6"></script>
-    <script src="scripts/telegram-notify.js?v=20261127_kt_v6"></script>
-    <script src="scripts/stripe-billing.js?v=20261127_kt_v6"></script>
-    <script src="scripts/planner-copilot.js?v=20261025_telegram_v1"></script>
-    <script src="scripts/admin-rsvp-sync.js?v=20261025_telegram_v1"></script>
+    <script src="scripts/admin-clients.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-auth.js?v=20261201_prod_v1"></script>
+    <script src="scripts/dayof-hostess.js?v=20261201_prod_v1"></script>
+    <script src="scripts/telegram-notify.js?v=20261201_prod_v1"></script>
+    <script src="scripts/stripe-billing.js?v=20261201_prod_v1"></script>
+    <script src="scripts/planner-copilot.js?v=20261201_prod_v1"></script>
+    <script src="scripts/admin-rsvp-sync.js?v=20261201_prod_v1"></script>
 
 </body>
 </html>

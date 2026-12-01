@@ -1,3 +1,6 @@
+const { sendTransactionalEmail } = require('../lib/mailer');
+const { getClients, upsertClient } = require('../lib/db');
+const { stripeRequest } = require('../lib/plans');
 // ==========================================================================
 // VERCEL SERVERLESS FUNCTION: /api/cancel-subscription
 // Receives subscription deactivation requests, calculates service cutoff,
@@ -172,49 +175,45 @@ module.exports = async (req, res) => {
             reason
         });
 
-        const resendApiKey = process.env.RESEND_API_KEY || '';
-        let emailDeliveredExternally = false;
-        let providerResponse = null;
-
-        if (resendApiKey) {
+        // Sincronizar baja al final del periodo con Stripe y paseboda-db si existe suscripción activa
+        let stripeCancelled = false;
+        if (plannerEmail) {
             try {
-                // Email recipients for Developer notification
-                const targetRecipients = ['luis.gongarza@gmail.com', 'antigravitywebstudio@hotmail.com'];
-
-                for (const recipient of targetRecipients) {
-                    const resendPayload = JSON.stringify({
-                        from: 'PaseBoda <onboarding@resend.dev>',
-                        to: [recipient],
-                        subject: `🛑 [Baja de Plan] ${agencyName} desactivó su suscripción (${planName})`,
-                        html: htmlContent
-                    });
-
-                    const singleResp = await new Promise((resolve) => {
-                        const rReq = https.request('https://api.resend.com/emails', {
-                            method: 'POST',
-                            headers: {
-                                'Authorization': `Bearer ${resendApiKey}`,
-                                'Content-Type': 'application/json',
-                                'Content-Length': Buffer.byteLength(resendPayload)
-                            }
-                        }, (rRes) => {
-                            let data = '';
-                            rRes.on('data', chunk => data += chunk);
-                            rRes.on('end', () => resolve({ status: rRes.statusCode, data }));
+                const clients = await getClients();
+                const found = clients.find(c => (c.email || '').toLowerCase() === plannerEmail.trim().toLowerCase());
+                if (found) {
+                    if (found.stripeSubscriptionId) {
+                        const sRes = await stripeRequest('POST', `/v1/subscriptions/${encodeURIComponent(found.stripeSubscriptionId)}`, {
+                            cancel_at_period_end: 'true'
                         });
-                        rReq.on('error', (err) => resolve({ error: err.message }));
-                        rReq.write(resendPayload);
-                        rReq.end();
-                    });
-
-                    if (singleResp && singleResp.status >= 200 && singleResp.status < 300) {
-                        emailDeliveredExternally = true;
-                        providerResponse = singleResp;
+                        stripeCancelled = sRes.statusCode >= 200 && sRes.statusCode < 300;
                     }
+                    await upsertClient({
+                        ...found,
+                        cancelAtPeriodEnd: true,
+                        cancellationReason: reason,
+                        cancelledAt: new Date().toISOString()
+                    });
                 }
-            } catch (emailErr) {
-                console.warn('Error enviando correo de cancelación Resend:', emailErr);
+            } catch (dbErr) {
+                console.warn('Cancel subscription DB/Stripe sync notice:', dbErr.message);
             }
+        }
+
+        let emailDeliveredExternally = false;
+        try {
+            const targetRecipients = ['luis.gongarza@gmail.com', 'antigravitywebstudio@hotmail.com'];
+            if (plannerEmail && plannerEmail.includes('@') && !targetRecipients.includes(plannerEmail)) {
+                targetRecipients.push(plannerEmail);
+            }
+            const mailRes = await sendTransactionalEmail({
+                to: targetRecipients,
+                subject: `🛑 [Baja de Plan] ${agencyName} desactivó la renovación automática (${planName})`,
+                html: htmlContent
+            });
+            emailDeliveredExternally = Boolean(mailRes && mailRes.ok);
+        } catch (emailErr) {
+            console.warn('Error enviando correo de cancelación Resend:', emailErr);
         }
 
         return res.status(200).json({

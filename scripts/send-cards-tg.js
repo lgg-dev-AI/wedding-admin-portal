@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const token = process.env.TELEGRAM_BOT_TOKEN || '8805191453:AAEMzlCf11tzcD8PK6OL7UtEzIY-UZeWZ0A';
+const token = process.env.TELEGRAM_BOT_TOKEN || '';
 const chatId = process.env.TELEGRAM_CHAT_ID || '1374411558';
 const filePath = path.join(__dirname, '../assets/img/tarjetas_presentacion_preview.jpg');
 

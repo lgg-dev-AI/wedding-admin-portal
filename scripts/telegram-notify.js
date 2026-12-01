@@ -4,8 +4,8 @@
  */
 
 const TELEGRAM_CONFIG_STORAGE_KEY = 'antigravity_telegram_config';
-const DEFAULT_TELEGRAM_BOT_TOKEN = '8805191453:AAEMzlCf11tzcD8PK6OL7UtEzIY-UZeWZ0A';
-const DEFAULT_TELEGRAM_CHAT_ID = '1374411558';
+const DEFAULT_TELEGRAM_BOT_TOKEN = ''; // Protegido en servidor (process.env.TELEGRAM_BOT_TOKEN)
+const DEFAULT_TELEGRAM_CHAT_ID = '';
 
 /**
  * Obtener configuración actual de Telegram desde localStorage
@@ -58,39 +58,33 @@ async function sendTelegramMessage(text, customToken = null, customChatId = null
     const botToken = customToken || config.botToken;
     const chatId = customChatId || config.chatId;
 
+    // Si no hay token personalizado en navegador, despachar de forma segura vía backend (/api/telegram-alert)
     if (!botToken || !chatId) {
-        console.log('ℹ️ Telegram notifications: Bot Token o Chat ID no configurados aún.');
-        return {
-            success: false,
-            skipped: true,
-            message: 'Bot Token o Chat ID no configurados'
-        };
+        try {
+            const token = window.PASEBODA_CLOUD ? window.PASEBODA_CLOUD.getToken() : '';
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+            const res = await fetch('/api/telegram-alert', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ text, systemEvent: true })
+            });
+            const data = await res.json();
+            return { success: Boolean(data && data.ok) };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
     }
 
     try {
-        const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
-        const response = await fetch(url, {
+        const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                chat_id: chatId,
-                text: text,
-                parse_mode: 'HTML'
-            })
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text: text, parse_mode: 'HTML' })
         });
-
         const data = await response.json();
-        if (data.ok) {
-            console.log('✅ Telegram alert sent successfully:', data.result?.message_id);
-            return { success: true, result: data.result };
-        } else {
-            console.warn('⚠️ Telegram API returned error:', data.description);
-            return { success: false, error: data.description };
-        }
+        return data.ok ? { success: true, result: data.result } : { success: false, error: data.description };
     } catch (err) {
-        console.error('❌ Failed to dispatch Telegram notification:', err);
         return { success: false, error: err.message };
     }
 }

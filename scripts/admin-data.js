@@ -523,6 +523,9 @@ function getWeddingState(weddingId) {
 function saveWeddingState(weddingId, data) {
     if (!weddingId || !data) return;
     localStorage.setItem(`wp_enterprise_os_${weddingId}`, JSON.stringify(data));
+    if (window.PASEBODA_CLOUD && typeof window.PASEBODA_CLOUD.syncWeddingToCloud === 'function') {
+        window.PASEBODA_CLOUD.syncWeddingToCloud(weddingId, data);
+    }
 }
 
 function logAuditAction(weddingId, user, role, action) {

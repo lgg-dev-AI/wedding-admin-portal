@@ -1,4 +1,5 @@
 node_modules
+.data
 .env*
 .git
 .github
@@ -8,6 +9,7 @@ node_modules
 *.jpg
 *.jpeg
 !assets/img/**
+!kit-bienvenida/**
 assets/character_story/
 assets/dialogue_voice/
 assets/story_3d/
@@ -25,4 +27,5 @@ send-*.js
 *.json
 !package.json
 !manifest.json
+!vercel.json
 !dialogue_timeline.json

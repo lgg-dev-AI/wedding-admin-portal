@@ -1,15 +1,11 @@
 // ==========================================================================
 // VERCEL SERVERLESS FUNCTION: META WHATSAPP CLOUD API DIRECT DISPATCH
-// LINEA OFICIAL REGISTRADA: +1 364 212 1213 (ANTIGRAVITY WEB STUDIO)
+// Credenciales cargadas exclusivamente desde process.env (sin hardcode)
 // ==========================================================================
 
 const https = require('https');
+const { getRadarLocks } = require('../lib/db');
 
-const PHONE_NUMBER_ID = process.env.META_PHONE_NUMBER_ID || '1386603407867954';
-const WABA_ID = process.env.META_WABA_ID || '2076905906364029';
-const ACCESS_TOKEN = process.env.META_ACCESS_TOKEN || 'EAAZBXEyuLd6cBSlrXbP3YamgCxhzI004IfWyJEiuNuJvEStc1xkyRx03wdawBKmlYU4O7fSH5IMKwFjas8Xd5w1BjVGNpR27MxYScnhYocDvpPQLHqDHeJJUAXPWNuSwZCeXYpCBzOtx1M6hQmJX4H4Efe7SDSl2OAxkAJ4KYghecQ2Etci0c1Q3gxI2Q50wZDZD';
-
-// Mapeo automático de nombres estandarizados de PaseBoda a las plantillas oficiales aprobadas en Meta
 const TEMPLATE_MAPPING = {
     'paseboda_invitacion_1': 'muestras_op1_invitacion',
     'paseboda_invitacion_2': 'muestras_op2_invitacion',
@@ -23,6 +19,17 @@ const TEMPLATE_MAPPING = {
 };
 
 function sendMetaWhatsApp(toPhone, messageBody, templatePayload = null, extraData = {}) {
+    const phoneNumberId = (process.env.META_PHONE_NUMBER_ID || '').trim();
+    const accessToken = (process.env.META_ACCESS_TOKEN || '').trim();
+
+    if (!phoneNumberId || !accessToken) {
+        return Promise.resolve({
+            success: false,
+            statusCode: 500,
+            error: 'Configuración META_PHONE_NUMBER_ID / META_ACCESS_TOKEN ausente en variables de entorno del servidor.'
+        });
+    }
+
     return new Promise((resolve, reject) => {
         let cleanDigits = (toPhone || '').replace(/[^0-9]/g, '');
         if (cleanDigits.length === 10) {
@@ -31,8 +38,6 @@ function sendMetaWhatsApp(toPhone, messageBody, templatePayload = null, extraDat
             cleanDigits = '521' + cleanDigits.substring(2);
         }
 
-        // Si no se especifica plantilla válida, construir fallback a la plantilla oficial de Meta aprobada (notificacion_reservas_bodas)
-        // para garantizar entrega inmediata fuera de la ventana de 24h
         let payloadObj;
         if (templatePayload && templatePayload.name) {
             const mappedName = TEMPLATE_MAPPING[templatePayload.name] || templatePayload.name;
@@ -48,7 +53,6 @@ function sendMetaWhatsApp(toPhone, messageBody, templatePayload = null, extraDat
                 }
             };
         } else {
-            // Auto-fallback a plantilla aprobada oficial
             const pCount = extraData.passes || 1;
             const pText = pCount > 1 ? `${pCount} pases` : '1 pase';
             payloadObj = {
@@ -68,7 +72,7 @@ function sendMetaWhatsApp(toPhone, messageBody, templatePayload = null, extraDat
                                 { type: 'text', text: extraData.couple || 'Sofía & Alejandro' },
                                 { type: 'text', text: extraData.date || '24 de Octubre, 2027' },
                                 { type: 'text', text: extraData.venue || 'Hacienda Fundadores' },
-                                { type: 'text', text: extraData.liveUrl || 'https://aura-wedding-experience.vercel.app' }
+                                { type: 'text', text: extraData.liveUrl || 'https://paseboda.com' }
                             ]
                         }
                     ]
@@ -81,10 +85,10 @@ function sendMetaWhatsApp(toPhone, messageBody, templatePayload = null, extraDat
         const options = {
             hostname: 'graph.facebook.com',
             port: 443,
-            path: `/v21.0/${PHONE_NUMBER_ID}/messages`,
+            path: `/v21.0/${phoneNumberId}/messages`,
             method: 'POST',
             headers: {
-                'Authorization': `Bearer ${ACCESS_TOKEN}`,
+                'Authorization': `Bearer ${accessToken}`,
                 'Content-Type': 'application/json',
                 'Content-Length': Buffer.byteLength(payload)
             }
@@ -115,7 +119,17 @@ function sendMetaWhatsApp(toPhone, messageBody, templatePayload = null, extraDat
     });
 }
 
-function checkActiveRadarLock() {
+async function checkActiveRadarLock() {
+    try {
+        const now = Date.now();
+        const cloudLocks = await getRadarLocks([]);
+        const localConflict = cloudLocks.find(l => l.source === 'atelier' && now >= l.startTimestamp && now < (l.protectedEndTimestamp || (l.endTimestamp + 30 * 60 * 1000)));
+        if (localConflict) {
+            const freeTimeStr = new Date(localConflict.protectedEndTimestamp || (localConflict.endTimestamp + 30 * 60 * 1000)).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Monterrey' });
+            return { blocked: true, message: `⚠️ Envío bloqueado: Línea oficial en uso por Atelier Studio (${localConflict.weddingName}). Próximo turno libre a partir de las ${freeTimeStr} hrs.` };
+        }
+    } catch (e) {}
+
     return new Promise((resolve) => {
         try {
             https.get('https://api.restful-api.dev/objects/ff808181a09d98f701a1aa11ef9b3c8b', (res) => {
@@ -128,7 +142,7 @@ function checkActiveRadarLock() {
                         const now = Date.now();
                         const conflict = locks.find(l => l.source === 'atelier' && now >= l.startTimestamp && now < (l.protectedEndTimestamp || (l.endTimestamp + 30 * 60 * 1000)));
                         if (conflict) {
-                            const freeTimeStr = new Date(conflict.protectedEndTimestamp || (conflict.endTimestamp + 30 * 60 * 1000)).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+                            const freeTimeStr = new Date(conflict.protectedEndTimestamp || (conflict.endTimestamp + 30 * 60 * 1000)).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Monterrey' });
                             return resolve({ blocked: true, message: `⚠️ Envío bloqueado: Línea oficial en uso por Atelier Studio (${conflict.weddingName}). Próximo turno libre a partir de las ${freeTimeStr} hrs.` });
                         }
                     } catch (e) {}
@@ -144,17 +158,11 @@ function checkActiveRadarLock() {
 module.exports = async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Paseboda-Token');
 
-    if (req.method === 'OPTIONS') {
-        return res.status(200).end();
-    }
+    if (req.method === 'OPTIONS') return res.status(200).end();
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
 
-    if (req.method !== 'POST') {
-        return res.status(405).json({ error: 'Method Not Allowed' });
-    }
-
-    // 🔒 Blindaje de Concurrencia: Verificar si Atelier Studio tiene la línea ocupada
     const lockCheck = await checkActiveRadarLock();
     if (lockCheck.blocked) {
         return res.status(409).json({ success: false, blockedByRadar: true, message: lockCheck.message });
@@ -163,22 +171,20 @@ module.exports = async (req, res) => {
     try {
         let body = req.body;
         if (typeof body === 'string') {
-            try { body = JSON.parse(body); } catch(e) {}
+            try { body = JSON.parse(body); } catch (e) {}
         }
         body = body || {};
 
-        // 🔒 Candado Anti-Hack: Cuentas en modo de prueba de 15 días NO pueden despachar WhatsApp oficial
-        if (body.isTrial === true || body.paymentStatus === 'trial_15_days' || body.paymentStatus === 'demo_trial') {
+        if (body.isTrial === true || body.paymentStatus === 'trial_30_days' || body.paymentStatus === 'trial_15_days' || body.paymentStatus === 'demo_trial') {
             return res.status(403).json({
                 success: false,
                 isTrialLocked: true,
-                error: '🔒 Acción no permitida. Los envíos oficiales de WhatsApp están bloqueados durante el periodo de prueba de 15 días. Requiere la activación de un plan de PaseBoda.'
+                error: '🔒 Acción no permitida. Los envíos oficiales de WhatsApp están bloqueados durante el periodo de prueba. Activa tu plan en PaseBoda.'
             });
         }
 
         const { to, message, template, batch } = body;
 
-        // Disparo en lote
         if (Array.isArray(batch) && batch.length > 0) {
             const results = [];
             for (const item of batch) {
@@ -193,14 +199,12 @@ module.exports = async (req, res) => {
             return res.status(200).json({ success: true, batchResults: results });
         }
 
-        // Disparo individual
         if (!to) {
             return res.status(400).json({ error: 'Falta el parámetro requerido: "to"' });
         }
 
         const result = await sendMetaWhatsApp(to, message, template, body);
         return res.status(result.success ? 200 : 400).json(result);
-
     } catch (err) {
         console.error('Meta Cloud API dispatch error:', err);
         return res.status(500).json({ error: 'Internal server error', details: err.message });

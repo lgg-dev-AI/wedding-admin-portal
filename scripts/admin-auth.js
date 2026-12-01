@@ -4,11 +4,10 @@
 
 const AUTH_CONFIG = {
     DEVELOPER_EMAIL: 'antigravitywebstudio@hotmail.com',
-    DEVELOPER_PIN: '2101',
     TIMEOUT_MS: 25 * 60 * 1000, // 25 minutos ergonómicos para Wedding Planners
     SESSION_KEY: 'antigravity_wedding_session',
     USER_KEY: 'antigravity_logged_user',
-    ROLE_KEY: 'antigravity_user_role', // 'developer' or 'planner'
+    ROLE_KEY: 'antigravity_user_role', // 'developer' | 'planner' | 'couple'
     LAST_ACTIVITY_KEY: 'antigravity_last_activity'
 };
 
@@ -73,6 +72,9 @@ function initAuthSystem() {
         }
         if (typeof populateWeddingSelectorForUser === 'function') {
             populateWeddingSelectorForUser();
+        }
+        if (window.PASEBODA_CLOUD && typeof window.PASEBODA_CLOUD.hydrateFromServer === 'function') {
+            window.PASEBODA_CLOUD.hydrateFromServer();
         }
         resetInactivityTimer();
     }
@@ -250,28 +252,37 @@ function applyRoleVisibility() {
     }
 }
 
-function switchOrUnlockDeveloper() {
+async function switchOrUnlockDeveloper() {
     const role = sessionStorage.getItem(AUTH_CONFIG.ROLE_KEY);
-    const isDev = role === 'developer';
-
-    if (isDev) {
+    if (role === 'developer') {
         if (typeof showTab === 'function') showTab('dev-clients');
         return;
     }
 
-    // Prompt for PIN
     const entered = prompt('🔐 Consola Master Developer — Ingresa tu PIN de Desarrollador:');
-    if (entered === AUTH_CONFIG.DEVELOPER_PIN || entered === '2101') {
+    if (entered === null || !entered.trim()) return;
+
+    try {
+        const res = await fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'unlock_dev', pin: entered.trim() })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            alert('❌ PIN incorrecto. El acceso a la consola de cobranza requiere autorización Master en servidor.');
+            return;
+        }
+
+        if (window.PASEBODA_CLOUD) {
+            window.PASEBODA_CLOUD.setToken(data.token);
+            window.PASEBODA_CLOUD.applyHydratedPayload(data);
+        }
+
         sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
-        sessionStorage.setItem(AUTH_CONFIG.USER_KEY, AUTH_CONFIG.DEVELOPER_EMAIL);
+        sessionStorage.setItem(AUTH_CONFIG.USER_KEY, data.email || AUTH_CONFIG.DEVELOPER_EMAIL);
         sessionStorage.setItem(AUTH_CONFIG.ROLE_KEY, 'developer');
         sessionStorage.setItem(AUTH_CONFIG.LAST_ACTIVITY_KEY, Date.now().toString());
-
-        // AUTO-PURGE CACHE AL ENTRAR A MÁSTER DEV
-        try {
-            localStorage.removeItem('antigravity_clients_db');
-            if (typeof getClientsDatabase === 'function') getClientsDatabase();
-        } catch(e) { console.warn('Cache purge error:', e); }
 
         applyRoleVisibility();
         if (typeof showTab === 'function') showTab('dev-clients');
@@ -279,171 +290,121 @@ function switchOrUnlockDeveloper() {
         if (typeof showToast === 'function') {
             showToast('👑 Bienvenido Luis • Consola Master Developer Habilitada');
         }
-    } else if (entered !== null) {
-        alert('❌ PIN incorrecto. El acceso a la consola de cobranza requiere autorización Master.');
+    } catch (err) {
+        alert('⚠️ Error de conexión al validar autorización en el servidor.');
     }
 }
 
-function submitFullLogin(e) {
+async function submitFullLogin(e) {
     if (e) e.preventDefault();
-    const userInput = document.getElementById('loginUserInput').value.trim().toLowerCase();
-    const pinInput = document.getElementById('loginPinInput').value.trim();
+    const userInput = (document.getElementById('loginUserInput')?.value || '').trim().toLowerCase();
+    const pinInput = (document.getElementById('loginPinInput')?.value || '').trim();
     const errorMsg = document.getElementById('loginErrorMsg');
     const successMsg = document.getElementById('loginSuccessMsg');
-    if (successMsg) successMsg.style.display = 'none';
+    const submitBtn = document.querySelector('#authViewLogin button[type="submit"]');
 
-    // 1. DEVELOPER MASTER LOGIN
-    if (userInput === AUTH_CONFIG.DEVELOPER_EMAIL.toLowerCase()) {
-        if (pinInput === AUTH_CONFIG.DEVELOPER_PIN) {
+    if (successMsg) successMsg.style.display = 'none';
+    if (errorMsg) errorMsg.style.display = 'none';
+
+    if (!userInput || !pinInput) {
+        showLoginError('⚠️ Ingresa tu correo/usuario y contraseña.');
+        return;
+    }
+
+    const prevBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span>🔐 Validando acceso seguro...</span>';
+    }
+
+    try {
+        const res = await fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'login', user: userInput, password: pinInput })
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+            showLoginError(data.error || '❌ Credenciales incorrectas.');
+            return;
+        }
+
+        if (window.PASEBODA_CLOUD) {
+            window.PASEBODA_CLOUD.setToken(data.token);
+            window.PASEBODA_CLOUD.applyHydratedPayload(data);
+        }
+
+        // 1. MASTER DEVELOPER
+        if (data.role === 'developer') {
             sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
-            sessionStorage.setItem(AUTH_CONFIG.USER_KEY, AUTH_CONFIG.DEVELOPER_EMAIL);
+            sessionStorage.setItem(AUTH_CONFIG.USER_KEY, data.email || AUTH_CONFIG.DEVELOPER_EMAIL);
             sessionStorage.setItem(AUTH_CONFIG.ROLE_KEY, 'developer');
             sessionStorage.setItem(AUTH_CONFIG.LAST_ACTIVITY_KEY, Date.now().toString());
-
-            // AUTO-PURGE CACHE AL ENTRAR A MÁSTER DEV
-            try {
-                localStorage.removeItem('antigravity_clients_db');
-                if (typeof getClientsDatabase === 'function') getClientsDatabase();
-            } catch(e) { console.warn('Cache purge error:', e); }
+            sessionStorage.removeItem('antigravity_demo_mode');
+            sessionStorage.removeItem('antigravity_is_demo_trial');
+            sessionStorage.removeItem('antigravity_is_trial');
 
             hideAuthOverlays();
             applyRoleVisibility();
-            if (typeof populateWeddingSelectorForUser === 'function') {
-                populateWeddingSelectorForUser();
-            }
+            if (typeof populateWeddingSelectorForUser === 'function') populateWeddingSelectorForUser();
+            if (typeof renderClientsDashboard === 'function') renderClientsDashboard();
             resetInactivityTimer();
             if (typeof showToast === 'function') {
-                showToast(`👑 Bienvenido Luis • Sesión Master Developer Iniciada`);
+                showToast('👑 Bienvenido Luis • Sesión Master Developer Iniciada');
             }
             return;
-        } else {
-            showLoginError('❌ Contraseña incorrecta. Verifica tus datos de acceso.');
+        }
+
+        // 2. COUPLE PORTAL
+        if (data.role === 'couple') {
+            sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
+            sessionStorage.setItem(AUTH_CONFIG.USER_KEY, userInput);
+            sessionStorage.setItem(AUTH_CONFIG.ROLE_KEY, 'couple');
+            sessionStorage.setItem(AUTH_CONFIG.LAST_ACTIVITY_KEY, Date.now().toString());
+
+            if (data.weddingId && typeof switchWedding === 'function') {
+                switchWedding(data.weddingId);
+            }
+            if (typeof setRole === 'function') {
+                setRole('couple');
+            }
+            hideAuthOverlays();
+            applyRoleVisibility();
+            resetInactivityTimer();
+            const coupleLabel = (data.wedding && data.wedding.couple) || data.couple || 'Pareja';
+            if (typeof showToast === 'function') {
+                showToast(`👰🤵 ¡Bienvenidos ${coupleLabel}! Panel de novios activo.`);
+            }
             return;
         }
-    }
 
-    // 2. COUPLE DIRECT ACCESS LOGIN (ACCESO PARA LOS NOVIOS)
-    const cleanUserInput = userInput.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-    const slugUserInput = cleanUserInput.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-
-    // Recopilar todas las bodas del sistema: integradas y creadas en localStorage
-    const allWeddingIds = new Set(typeof WEDDINGS_DB !== 'undefined' ? Object.keys(WEDDINGS_DB) : []);
-    try {
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k) {
-                if (k.startsWith('wp_enterprise_os_')) {
-                    allWeddingIds.add(k.replace('wp_enterprise_os_', ''));
-                } else if (k.startsWith('wp_weddings_by_planner_')) {
-                    try {
-                        const list = JSON.parse(localStorage.getItem(k) || '[]');
-                        if (Array.isArray(list)) list.forEach(id => allWeddingIds.add(id));
-                    } catch(e) {}
-                }
-            }
-        }
-    } catch(e) {}
-
-    let coupleCandidateMatch = null;
-
-    for (const wId of allWeddingIds) {
-        const wState = typeof getWeddingState === 'function' ? getWeddingState(wId) : (typeof WEDDINGS_DB !== 'undefined' ? WEDDINGS_DB[wId] : null);
-        if (!wState) continue;
-
-        const validUsernames = new Set();
-        if (wState.coupleUser) {
-            const u = wState.coupleUser.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-            validUsernames.add(u);
-            validUsernames.add(u.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
-        }
-        if (wState.couple) {
-            const c = wState.couple.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-            validUsernames.add(c.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
-            validUsernames.add(c.replace(/\s*&\s*/g, ' y ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
-            validUsernames.add(c.replace(/\s*y\s*/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
-        }
-        if (wId === 'aura') {
-            validUsernames.add('sofia-y-alejandro');
-            validUsernames.add('sofia-alejandro');
-        }
-        if (wId === 'camila') {
-            validUsernames.add('camila-y-sebastian');
-            validUsernames.add('camila-sebastian');
-        }
-
-        const isUserMatch = validUsernames.has(cleanUserInput) || validUsernames.has(slugUserInput) || validUsernames.has(userInput);
-        if (isUserMatch) {
-            coupleCandidateMatch = { wId, wState };
-            const expectedPass = wState.couplePass || 'boda2027';
-            if (pinInput === expectedPass) {
+        // 3. WEDDING PLANNER
+        const client = data.client || {};
+        if (client.isSuspended) {
+            if (client.paymentStatus === 'trial_expired' || client.isTrialExpired) {
                 sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
-                sessionStorage.setItem(AUTH_CONFIG.USER_KEY, userInput);
-                sessionStorage.setItem(AUTH_CONFIG.ROLE_KEY, 'couple');
-                sessionStorage.setItem(AUTH_CONFIG.LAST_ACTIVITY_KEY, Date.now().toString());
-
-                if (typeof switchWedding === 'function') {
-                    switchWedding(wId);
-                }
-                if (typeof setRole === 'function') {
-                    setRole('couple');
-                }
-
+                sessionStorage.setItem(AUTH_CONFIG.USER_KEY, client.email);
+                sessionStorage.setItem(AUTH_CONFIG.ROLE_KEY, 'planner');
+                sessionStorage.setItem('antigravity_user_email', client.email);
+                sessionStorage.setItem('antigravity_agency_name', client.agencyName || '');
+                sessionStorage.setItem('antigravity_planner_name', client.plannerName || client.agencyName || '');
+                sessionStorage.setItem('antigravity_is_trial_expired', 'true');
+                sessionStorage.setItem('antigravity_is_trial', 'true');
                 hideAuthOverlays();
-                applyRoleVisibility();
-                resetInactivityTimer();
-
-                if (typeof showToast === 'function') {
-                    showToast(`👰🤵 ¡Bienvenidos ${wState.couple || 'Pareja'}! Panel de novios activo.`);
-                }
+                showTrialExpiredFreezeModal(client.agencyName, client.trialEndMs);
                 return;
             }
-        }
-    }
-
-    if (coupleCandidateMatch) {
-        showLoginError('❌ Contraseña incorrecta para el acceso de los novios. (Por defecto: boda2027)');
-        return;
-    }
-
-    // 3. WEDDING PLANNER CLIENT LOGIN
-    if (typeof evaluateAndApplyClientGracePeriods === 'function') {
-        evaluateAndApplyClientGracePeriods();
-    }
-    const clients = typeof getClientsDatabase === 'function' ? getClientsDatabase() : [];
-    const client = clients.find(c => c.email.toLowerCase() === userInput);
-
-    if (!client) {
-        showLoginError(`❌ Credenciales no reconocidas para "${userInput}". Si eres la pareja o wedding planner, verifica tu usuario y contraseña.`);
-        return;
-    }
-
-    // CHECK IF CLIENT ACCOUNT IS SUSPENDED (MANUAL OR AUTO-LOCK AFTER GRACE PERIOD)
-    if (client.isSuspended) {
-        if (client.paymentStatus === 'trial_expired' || client.isTrialExpired) {
-            sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
-            sessionStorage.setItem(AUTH_CONFIG.USER_KEY, client.email);
-            sessionStorage.setItem(AUTH_CONFIG.ROLE_KEY, 'planner');
-            sessionStorage.setItem('antigravity_user_email', client.email);
-            sessionStorage.setItem('antigravity_agency_name', client.agencyName);
-            sessionStorage.setItem('antigravity_planner_name', client.plannerName || client.agencyName);
-            sessionStorage.setItem('antigravity_is_trial_expired', 'true');
-            sessionStorage.setItem('antigravity_is_trial', 'true');
-            hideAuthOverlays();
-            showTrialExpiredFreezeModal(client.agencyName, client.trialEndMs);
+            showLoginError(`🚫 <strong>Acceso Bloqueado Automáticamente</strong><br>El acceso a PaseBoda para <strong>${client.agencyName}</strong> se encuentra suspendido tras el corte (${client.nextDueDate || ''}).<br><br>💳 Activa o renueva tu suscripción con Stripe o contacta a soporte al <strong><a href="https://wa.me/528122199352" target="_blank" style="color:#25d366; text-decoration:underline;">81 2219 9352</a></strong>.`);
             return;
         }
-        showLoginError(`🚫 <strong>Acceso Bloqueado Automáticamente</strong><br>El acceso a PaseBoda para <strong>${client.agencyName}</strong> se encuentra suspendido debido a que venció la fecha de corte (${client.nextDueDate}) y concluyó el periodo de gracia de 24 horas.<br><br>💳 Realiza tu pago con tarjeta vía Stripe o envía WhatsApp a soporte al <strong><a href="https://wa.me/528122199352?text=Hola%20Luis,%20mi%20cuenta%20de%20PaseBoda%20fue%20suspendida%20por%20vencimiento" target="_blank" style="color:#25d366; text-decoration:underline;">81 2219 9352</a></strong> para reactivar tu cuenta de inmediato.`);
-        return;
-    }
 
-    // A) If client is using permanent password
-    if (client.hasPermanentPassword && client.permanentPassword === pinInput) {
         sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
         sessionStorage.setItem(AUTH_CONFIG.USER_KEY, client.email);
         sessionStorage.setItem(AUTH_CONFIG.ROLE_KEY, 'planner');
         sessionStorage.setItem('antigravity_user_email', client.email);
-        sessionStorage.setItem('antigravity_agency_name', client.agencyName);
-        sessionStorage.setItem('antigravity_planner_name', client.plannerName || client.agencyName);
+        sessionStorage.setItem('antigravity_agency_name', client.agencyName || '');
+        sessionStorage.setItem('antigravity_planner_name', client.plannerName || client.agencyName || '');
         sessionStorage.setItem(AUTH_CONFIG.LAST_ACTIVITY_KEY, Date.now().toString());
 
         const isTrialStatus = client.paymentStatus === 'trial_30_days' || client.paymentStatus === 'trial_15_days' || client.paymentStatus === 'demo_trial' || client.planTier === 'trial_30_days' || !client.planTier;
@@ -461,7 +422,7 @@ function submitFullLogin(e) {
             const demoText = document.getElementById('demoBannerText');
             if (demoText) {
                 const daysLeft = typeof getTrialDaysRemaining === 'function' ? getTrialDaysRemaining() : 30;
-                demoText.innerHTML = `<strong>⏳ PRUEBA DE 1 MES DE ${client.agencyName.toUpperCase()}:</strong> Te restan <strong>${daysLeft} días</strong> de prueba. Mesas 2D, bitácoras y muestra de reportes. <a href="javascript:void(0)" onclick="showTab('settings')" style="color:#fbbf24; text-decoration:underline; font-weight:800; margin-left:6px;">💳 Activar Plan para Desbloquear WhatsApp Oficial y Descarga de Reportes en PDF</a>`;
+                demoText.innerHTML = `<strong>⏳ PRUEBA DE 1 MES DE ${(client.agencyName || '').toUpperCase()}:</strong> Te restan <strong>${daysLeft} días</strong> de prueba. Mesas 2D, bitácoras y muestra de reportes. <a href="javascript:void(0)" onclick="showTab('settings')" style="color:#fbbf24; text-decoration:underline; font-weight:800; margin-left:6px;">💳 Activar Plan para Desbloquear WhatsApp Oficial y Descarga de Reportes en PDF</a>`;
             }
         } else {
             sessionStorage.removeItem('antigravity_demo_mode');
@@ -480,76 +441,18 @@ function submitFullLogin(e) {
         if (typeof setRole === 'function') setRole('planner');
         resetInactivityTimer();
 
-        if (client.paymentStatus === 'grace_period') {
-            if (typeof showToast === 'function') {
-                showToast(`⏳ ATENCIÓN: Tu cuenta está en TIEMPO DE GRACIA (+24h). Reporta tu mensualidad hoy.`);
-            }
-        } else if (client.paymentStatus === 'demo_trial' || !client.planTier) {
-            if (typeof showToast === 'function') {
-                showToast(`✨ Bienvenida ${client.plannerName} (${client.agencyName}) • Modo Demo Activo.`);
-            }
-        } else if (typeof showToast === 'function') {
-            showToast(`✨ Bienvenida ${client.plannerName} (${client.agencyName}) • Sesión iniciada.`);
+        if (typeof showToast === 'function') {
+            showToast(`✨ Bienvenida ${client.plannerName || client.agencyName} • Sesión sincronizada en la nube.`);
         }
-        return;
+    } catch (err) {
+        console.error('Login error:', err);
+        showLoginError('⚠️ No fue posible conectar con el servidor de autenticación. Intenta nuevamente.');
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = prevBtnHtml;
+        }
     }
-
-    // B) Alternative check: direct match with tempPassword if permanentPassword was not set yet
-    if ((client.tempPassword && client.tempPassword === pinInput) || (client.tempPassword && client.tempPassword.toUpperCase() === pinInput.toUpperCase())) {
-        sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
-        sessionStorage.setItem(AUTH_CONFIG.USER_KEY, client.email);
-        sessionStorage.setItem(AUTH_CONFIG.ROLE_KEY, 'planner');
-        sessionStorage.setItem('antigravity_user_email', client.email);
-        sessionStorage.setItem('antigravity_agency_name', client.agencyName);
-        sessionStorage.setItem('antigravity_planner_name', client.plannerName || client.agencyName);
-        sessionStorage.setItem(AUTH_CONFIG.LAST_ACTIVITY_KEY, Date.now().toString());
-
-        const isTrialStatusB = client.paymentStatus === 'trial_30_days' || client.paymentStatus === 'trial_15_days' || client.paymentStatus === 'demo_trial' || client.planTier === 'trial_30_days' || !client.planTier;
-        if (isTrialStatusB) {
-            sessionStorage.setItem('antigravity_demo_mode', 'false');
-            sessionStorage.setItem('antigravity_is_demo_trial', 'true');
-            sessionStorage.setItem('antigravity_is_trial', 'true');
-            sessionStorage.setItem('antigravity_trial_type', 'trial_30_days');
-            const endMs = client.trialEndMs || (Date.now() + 30 * 24 * 60 * 60 * 1000);
-            sessionStorage.setItem('antigravity_trial_end_ms', endMs.toString());
-            localStorage.setItem('wedding_subscription_tier', 'trial_30_days');
-            localStorage.setItem('paseboda_client_trial_end_' + client.email.toLowerCase(), endMs.toString());
-            const demoBanner = document.getElementById('demoFloatingBanner');
-            if (demoBanner) demoBanner.style.display = 'flex';
-            const demoText = document.getElementById('demoBannerText');
-            if (demoText) {
-                const daysLeft = typeof getTrialDaysRemaining === 'function' ? getTrialDaysRemaining() : 30;
-                demoText.innerHTML = `<strong>⏳ PRUEBA DE 1 MES DE ${client.agencyName.toUpperCase()}:</strong> Te restan <strong>${daysLeft} días</strong> de prueba. Mesas 2D, bitácoras y muestra de reportes. <a href="javascript:void(0)" onclick="showTab('settings')" style="color:#fbbf24; text-decoration:underline; font-weight:800; margin-left:6px;">💳 Activar Plan para Desbloquear WhatsApp Oficial y Descarga de Reportes en PDF</a>`;
-            }
-        } else {
-            sessionStorage.removeItem('antigravity_demo_mode');
-            sessionStorage.removeItem('antigravity_is_demo_trial');
-            sessionStorage.removeItem('antigravity_is_trial');
-            localStorage.setItem('wedding_subscription_tier', client.planTier);
-            const demoBanner = document.getElementById('demoFloatingBanner');
-            if (demoBanner) demoBanner.style.display = 'none';
-        }
-
-        hideAuthOverlays();
-        applyRoleVisibility();
-        if (typeof populateWeddingSelectorForUser === 'function') {
-            populateWeddingSelectorForUser();
-        }
-        if (typeof setRole === 'function') setRole('planner');
-        resetInactivityTimer();
-
-        if (client.paymentStatus === 'grace_period') {
-            if (typeof showToast === 'function') {
-                showToast(`⏳ ATENCIÓN: Cuenta en TIEMPO DE GRACIA (+24h). Reporta tu mensualidad hoy.`);
-            }
-        } else if (typeof showToast === 'function') {
-            showToast(`✨ Bienvenida ${client.plannerName || client.agencyName} • Sesión iniciada.`);
-        }
-        return;
-    }
-
-    // Invalid password
-    showLoginError(`❌ Contraseña incorrecta para ${client.email}. Haz clic en "¿Olvidaste tu contraseña?" para ver tu contraseña o recuperarla.`);
 }
 
 function showLoginError(htmlMessage) {
@@ -571,88 +474,52 @@ function showLoginError(htmlMessage) {
 
 async function submitForgotPassword(e) {
     if (e) e.preventDefault();
-    const emailInput = document.getElementById('forgotEmailInput').value.trim().toLowerCase();
+    const emailInput = (document.getElementById('forgotEmailInput')?.value || '').trim().toLowerCase();
     const btnSubmit = document.querySelector('#authViewForgot button[type="submit"]');
 
-    let clientName = 'Planner';
-    let recoveredPass = '';
-
-    // Check if developer email
-    if (emailInput === AUTH_CONFIG.DEVELOPER_EMAIL.toLowerCase()) {
-        clientName = 'Master Developer (Luis)';
-        recoveredPass = AUTH_CONFIG.DEVELOPER_PIN;
-    } else {
-        const clients = typeof getClientsDatabase === 'function' ? getClientsDatabase() : [];
-        const client = clients.find(c => c.email.toLowerCase() === emailInput);
-
-        if (!client) {
-            alert(`No encontramos ninguna cuenta con el correo "${emailInput}". Verifica que esté bien escrito o solicita tu alta como Wedding Planner.`);
-            return;
-        }
-
-        clientPendingReset = client;
-        clientName = client.plannerName || client.agencyName || 'Wedding Planner';
-        recoveredPass = client.permanentPassword || client.tempPassword || '2101';
+    if (!emailInput || !emailInput.includes('@')) {
+        alert('Por favor ingresa un correo electrónico válido.');
+        return;
     }
 
-    // UX Feedback on submit button
     const origBtnContent = btnSubmit ? btnSubmit.innerHTML : '';
     if (btnSubmit) {
         btnSubmit.disabled = true;
-        btnSubmit.innerHTML = `<span>⏳ Generando y enviando correo de seguridad...</span>`;
+        btnSubmit.innerHTML = '<span>⏳ Generando y enviando correo de seguridad...</span>';
     }
 
     try {
-        let emailHtml = '';
-        // Dispatch to Serverless Transactional Email Endpoint
-        try {
-            const resp = await fetch('/api/recover-password', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    email: emailInput,
-                    name: clientName,
-                    password: recoveredPass
-                })
-            });
-            const data = await resp.json();
-            if (data && data.emailPreviewHtml) {
-                emailHtml = data.emailPreviewHtml;
-            }
-        } catch (err) {
-            console.warn('API recover-password fetch notice:', err);
+        const resp = await fetch('/api/recover-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: emailInput })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+            alert(data.error || 'No se encontró una cuenta asociada a este correo.');
+            return;
         }
 
-        // 1. Switch directly back to Login view
         switchAuthView('login');
-
-        // 2. Pre-fill user email in login input
         const loginUserInput = document.getElementById('loginUserInput');
-        if (loginUserInput) {
-            loginUserInput.value = emailInput;
-        }
+        if (loginUserInput) loginUserInput.value = emailInput;
 
-        // 3. Focus pin input
         const loginPinInput = document.getElementById('loginPinInput');
         if (loginPinInput) {
             loginPinInput.value = '';
             setTimeout(() => loginPinInput.focus(), 300);
         }
 
-        // Display prominent UX/Security banner on Login View
         const loginSuccessMsg = document.getElementById('loginSuccessMsg');
         if (loginSuccessMsg) {
             loginSuccessMsg.innerHTML = `
                 <div style="display:flex; align-items:flex-start; gap:12px;">
-                    <div style="background:rgba(16, 185, 129, 0.2); border:1px solid rgba(16, 185, 129, 0.4); border-radius:8px; padding:6px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                    </div>
                     <div style="flex:1;">
                         <strong style="font-size:0.86rem; color:#34d399; display:block; margin-bottom:3px;">
-                            Instrucciones de acceso enviadas a tu correo
+                            ✓ Clave temporal enviada a tu correo
                         </strong>
                         <span style="font-size:0.78rem; color:#cbd5e1; display:block; line-height:1.45;">
-                            Hemos enviado los datos de acceso para <strong>${emailInput}</strong>. Por favor revisa tu bandeja de entrada o spam para ingresar con tu contraseña.
+                            Hemos enviado una nueva clave de acceso segura a <strong>${emailInput}</strong>. Revisa tu bandeja de entrada o spam.
                         </span>
                     </div>
                 </div>
@@ -660,17 +527,14 @@ async function submitForgotPassword(e) {
             loginSuccessMsg.style.display = 'block';
         }
 
-        // Hide any previous error messages
         const loginErrorMsg = document.getElementById('loginErrorMsg');
         if (loginErrorMsg) loginErrorMsg.style.display = 'none';
-
         if (typeof showToast === 'function') {
-            showToast(`Instrucciones enviadas con éxito a ${emailInput}`);
+            showToast(`Instrucciones enviadas a ${emailInput}`);
         }
-
     } catch (error) {
         console.error('Error recovering password:', error);
-        alert('Hubo un inconveniente al procesar tu solicitud. Por favor intenta de nuevo.');
+        alert('Hubo un inconveniente al procesar tu solicitud. Intenta de nuevo.');
     } finally {
         if (btnSubmit) {
             btnSubmit.disabled = false;
@@ -678,8 +542,6 @@ async function submitForgotPassword(e) {
         }
     }
 }
-
-
 
 function openResetPasswordView() {
     if (!clientPendingReset) {
@@ -761,7 +623,7 @@ function submitSetPermanentPassword(e) {
 }
 
 function applyAutoRecoveredPin() {
-    const recoveredCode = document.getElementById('devRecoveryCodeDisplay')?.innerText.trim() || AUTH_CONFIG.DEVELOPER_PIN;
+    const recoveredCode = document.getElementById('devRecoveryCodeDisplay')?.innerText.trim() || '';
     const pinInput = document.getElementById('loginPinInput');
     if (pinInput) {
         pinInput.value = recoveredCode;
@@ -879,7 +741,7 @@ function submitPlannerRegistration(e) {
         tempPassword: '',
         tempPassUsesLeft: 0,
         hasPermanentPassword: true,
-        permanentPassword: password,
+        permanentPassword: '',
         createdAt: new Date().toISOString().split('T')[0],
         status: 'trial_30_days',
         canSendWhatsApp: false,
@@ -887,9 +749,33 @@ function submitPlannerRegistration(e) {
         canViewReports: true
     };
 
-    clients.unshift(newClient);
-    if (typeof saveClientsDatabase === 'function') {
-        saveClientsDatabase(clients);
+    try {
+        const regRes = await fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'register_trial',
+                agencyName: agency,
+                plannerName: planner,
+                email: email,
+                phone: fullPhone,
+                password: password
+            })
+        });
+        const regData = await regRes.json();
+        if (!regRes.ok || !regData.ok) {
+            if (errorEl) {
+                errorEl.innerText = '⚠️ ' + (regData.error || 'No se pudo registrar la prueba.');
+                errorEl.style.display = 'block';
+            }
+            return;
+        }
+        if (window.PASEBODA_CLOUD) {
+            window.PASEBODA_CLOUD.setToken(regData.token);
+            window.PASEBODA_CLOUD.applyHydratedPayload(regData);
+        }
+    } catch (netErr) {
+        console.warn('Offline trial fallback:', netErr);
     }
 
     // Iniciar sesión en modo prueba de 1 mes (30 días)
@@ -937,38 +823,33 @@ function submitPlannerRegistration(e) {
     }
 }
 
-function submitUnlockSession(e) {
+async function submitUnlockSession(e) {
     if (e) e.preventDefault();
-    const pinInput = document.getElementById('lockPinInput').value.trim();
+    const pinInput = (document.getElementById('lockPinInput')?.value || '').trim();
     const activeUser = sessionStorage.getItem(AUTH_CONFIG.USER_KEY) || AUTH_CONFIG.DEVELOPER_EMAIL;
     const errorMsg = document.getElementById('lockErrorMsg');
 
-    // If dev
-    if (activeUser.toLowerCase() === AUTH_CONFIG.DEVELOPER_EMAIL.toLowerCase()) {
-        if (pinInput === AUTH_CONFIG.DEVELOPER_PIN) {
+    try {
+        const res = await fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'login', user: activeUser, password: pinInput })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            if (window.PASEBODA_CLOUD) {
+                window.PASEBODA_CLOUD.setToken(data.token);
+                window.PASEBODA_CLOUD.applyHydratedPayload(data);
+            }
             sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
             sessionStorage.setItem(AUTH_CONFIG.LAST_ACTIVITY_KEY, Date.now().toString());
             hideAuthOverlays();
             resetInactivityTimer();
-            if (typeof showToast === 'function') showToast('🔓 Sesión de Desarrollador reanudada.');
+            if (typeof showToast === 'function') showToast('🔓 Sesión reanudada de forma segura.');
             return;
         }
-    } else {
-        // If client
-        const clients = typeof getClientsDatabase === 'function' ? getClientsDatabase() : [];
-        const client = clients.find(c => c.email.toLowerCase() === activeUser.toLowerCase());
-        if (client) {
-            const isMatch = (client.hasPermanentPassword && client.permanentPassword === pinInput) ||
-                            (client.tempPassword && client.tempPassword.toUpperCase() === pinInput.toUpperCase());
-            if (isMatch) {
-                sessionStorage.setItem(AUTH_CONFIG.SESSION_KEY, 'authenticated');
-                sessionStorage.setItem(AUTH_CONFIG.LAST_ACTIVITY_KEY, Date.now().toString());
-                hideAuthOverlays();
-                resetInactivityTimer();
-                if (typeof showToast === 'function') showToast(`🔓 Sesión reanudada para ${client.agencyName}.`);
-                return;
-            }
-        }
+    } catch (err) {
+        console.warn('Error unlocking session:', err);
     }
 
     if (errorMsg) {
@@ -984,10 +865,10 @@ function submitUnlockSession(e) {
 
 function logoutManual() {
     if (confirm('¿Deseas cerrar tu sesión actual de PaseBoda?')) {
-        // Auto-purgar caché de clientes al cerrar sesión
         try {
             localStorage.removeItem('antigravity_clients_db');
-        } catch(e) { console.warn('Cache purge error on logout:', e); }
+            if (window.PASEBODA_CLOUD) window.PASEBODA_CLOUD.setToken(null);
+        } catch (e) {}
         sessionStorage.removeItem(AUTH_CONFIG.SESSION_KEY);
         sessionStorage.removeItem(AUTH_CONFIG.USER_KEY);
         sessionStorage.removeItem(AUTH_CONFIG.ROLE_KEY);

@@ -6,7 +6,7 @@ const os = require('os');
 
 const BASE_DIR = 'C:\\Users\\Luis\\.gemini\\antigravity\\scratch\\wedding-admin-portal';
 const ARTIFACT_DIR = 'C:\\Users\\Luis\\.gemini\\antigravity\\brain\\9cbaf1ea-6608-4175-9a0d-be1197676424';
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '8805191453:AAEMzlCf11tzcD8PK6OL7UtEzIY-UZeWZ0A';
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '1374411558';
 
 function startLocalServer(port) {

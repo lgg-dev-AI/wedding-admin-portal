@@ -6,7 +6,7 @@ const path = require('path');
 const http = require('http');
 
 const BASE_DIR = 'C:\\Users\\Luis\\.gemini\\antigravity\\scratch\\wedding-admin-portal';
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '8805191453:AAEMzlCf11tzcD8PK6OL7UtEzIY-UZeWZ0A';
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '1374411558';
 
 // Servidor local para capturar las pantallas reales con datos vivos
@@ -67,9 +67,12 @@ async function runUltraFluidTour() {
     await page.goto(`http://localhost:${port}/index.html`, { waitUntil: 'networkidle0' });
     await new Promise(r => setTimeout(r, 1200));
 
-    // Activar boda aura y banner dorado de prueba de 15 días
+    // Activar boda aura, desplegar acordeón de invitados y banner dorado de 15 días
     await page.evaluate(() => {
         if (typeof switchWedding === 'function') switchWedding('aura');
+        if (typeof toggleMenuAccordion === 'function') {
+            toggleMenuAccordion('guests');
+        }
         const b = document.getElementById('demoFloatingBanner');
         if (b) {
             b.style.display = 'flex';
@@ -84,25 +87,32 @@ async function runUltraFluidTour() {
     const shotDash = await page.screenshot({ encoding: 'base64' });
 
     // Seating Overview (100% escala nativa sin mutaciones)
-    await page.evaluate(() => { if (typeof showTab === 'function') showTab('seating'); });
+    await page.evaluate(() => {
+        if (typeof showTab === 'function') showTab('seating');
+    });
     await new Promise(r => setTimeout(r, 800));
     const shotSeating = await page.screenshot({ encoding: 'base64' });
 
     // Modo Novios
-    await page.evaluate(() => { if (typeof setRole === 'function') setRole('couple'); });
+    await page.evaluate(() => {
+        if (typeof setRole === 'function') setRole('couple');
+    });
     await new Promise(r => setTimeout(r, 800));
     const shotNovios = await page.screenshot({ encoding: 'base64' });
 
     // WhatsApp Despacho & Boletos
     await page.evaluate(() => {
         if (typeof setRole === 'function') setRole('planner');
+        if (typeof toggleMenuAccordion === 'function') toggleMenuAccordion('guests');
         if (typeof showTab === 'function') showTab('dispatch');
     });
     await new Promise(r => setTimeout(r, 800));
     const shotDispatch = await page.screenshot({ encoding: 'base64' });
 
     // Hostess Express
-    await page.evaluate(() => { if (typeof showTab === 'function') showTab('hostess'); });
+    await page.evaluate(() => {
+        if (typeof showTab === 'function') showTab('hostess');
+    });
     await new Promise(r => setTimeout(r, 800));
     const shotHostess = await page.screenshot({ encoding: 'base64' });
 
@@ -287,15 +297,15 @@ async function runUltraFluidTour() {
 
             const [imgDash, imgSeating, imgNovios, imgDispatch, imgHostess] = window.__tourImages;
 
-            // Subtítulos
+            // Subtítulos optimizados para Facebook & Instagram Ads
             const captionsData = [
-                { start: 0.2, end: 4.4, words: [{ w: 'Torre de Control:', t: 0.2 }, { w: 'Métricas de asistencia,', t: 1.0 }, { w: 'confirmados y banquete en vivo.', t: 2.2 }] },
-                { start: 4.5, end: 9.4, words: [{ w: 'Plano 2D Interactivo:', t: 4.5 }, { w: 'Vista completa de tu salón,', t: 5.8 }, { w: 'pista y mesas imperiales.', t: 7.2 }] },
-                { start: 9.5, end: 13.9, words: [{ w: 'Detalle de Mesas:', t: 9.5 }, { w: 'Conteo de sillas, dietas', t: 10.8 }, { w: 'y control de alergias.', t: 12.0 }] },
-                { start: 14.0, end: 18.9, words: [{ w: 'Modo Novios:', t: 14.0 }, { w: 'La vista romántica y limpia', t: 15.2 }, { w: 'que los novios consultan.', t: 16.8 }] },
-                { start: 19.0, end: 23.9, words: [{ w: 'WhatsApp Oficial:', t: 19.0 }, { w: 'Boletos VIP digitales con', t: 20.4 }, { w: 'código QR individual.', t: 22.0 }] },
-                { start: 24.0, end: 28.9, words: [{ w: 'Hostess en Puerta:', t: 24.0 }, { w: 'Escaneo con celular en 2 seg:', t: 25.4 }, { w: 'cero filas en el salón.', t: 27.0 }] },
-                { start: 29.0, end: 33.8, words: [{ w: 'PaseBoda Suite:', t: 29.0 }, { w: 'Prueba 15 días gratis en', t: 30.5 }, { w: 'paseboda.com', t: 32.0 }] }
+                { start: 0.2, end: 4.4, words: [{ w: '¿Te casas pronto?', t: 0.2 }, { w: 'Organiza toda tu boda', t: 1.2 }, { w: 'en una sola pantalla.', t: 2.4 }] },
+                { start: 4.5, end: 9.4, words: [{ w: 'Plano de Mesas 2D:', t: 4.5 }, { w: 'Distribuye tu salón y comensales', t: 5.8 }, { w: 'sin enredos de papel.', t: 7.4 }] },
+                { start: 9.5, end: 13.9, words: [{ w: 'Control de Alergias:', t: 9.5 }, { w: 'Dietas y menús especiales', t: 10.8 }, { w: 'directo a tu banquetero.', t: 12.2 }] },
+                { start: 14.0, end: 18.9, words: [{ w: 'Modo Novios:', t: 14.0 }, { w: 'La vista romántica y limpia', t: 15.2 }, { w: 'que tú y tu pareja verán.', t: 16.8 }] },
+                { start: 19.0, end: 23.9, words: [{ w: 'Boletos por WhatsApp:', t: 19.0 }, { w: 'Pases digitales con código QR', t: 20.4 }, { w: 'individual de acceso.', t: 22.0 }] },
+                { start: 24.0, end: 28.9, words: [{ w: 'Hostess en Puerta:', t: 24.0 }, { w: 'Recepción en 2 segundos:', t: 25.4 }, { w: 'cero filas ni colados.', t: 27.0 }] },
+                { start: 29.0, end: 33.8, words: [{ w: 'PaseBoda Suite:', t: 29.0 }, { w: 'Comienza 15 días gratis en', t: 30.5 }, { w: 'paseboda.com', t: 32.0 }] }
             ];
 
             function renderCaptions(time) {
@@ -382,10 +392,10 @@ async function runUltraFluidTour() {
                 if (time < 4.5) {
                     ctx.drawImage(imgDash, 0, 0, width, height);
                     drawMinimalTag('Torre de Control • Modo Demo');
-                    // Cursor viaja desde el centro hacia el menú lateral "Plano 2D"
-                    const p = Math.min(1, Math.max(0, (time - 1.5) / 2.7));
-                    const curX = 640 + (105 - 640) * p;
-                    const curY = 220 + (230 - 220) * p;
+                    // Cursor viaja desde el centro hacia el botón real del menú lateral: "🪑 Distribución de Mesas 2D" (153, 653)
+                    const p = Math.min(1, Math.max(0, (time - 1.2) / 2.9));
+                    const curX = 640 + (153 - 640) * p;
+                    const curY = 320 + (653 - 320) * p;
                     drawCursor(curX, curY, time >= 4.15 && time <= 4.35);
                 }
                 // 2. PLANO 2D OVERVIEW: 100% PANTALLA COMPLETA NATIVA (4.5s - 9.5s)
@@ -393,42 +403,42 @@ async function runUltraFluidTour() {
                     const localT = time - 4.5;
                     ctx.drawImage(imgSeating, 0, 0, width, height);
                     drawMinimalTag('Plano 2D Interactivo • Salón Completo');
-                    // Cursor viaja desde el menú lateral hacia la Mesa 3 en el centro del salón
-                    const p = Math.min(1, Math.max(0, localT / 4.7));
-                    const curX = 105 + (670 - 105) * p;
-                    const curY = 230 + (340 - 230) * p;
+                    // Cursor viaja desde el menú lateral (153, 653) directo a la Mesa 2 (1102, 480)
+                    const p = Math.min(1, Math.max(0, localT / 4.6));
+                    const curX = 153 + (1102 - 153) * p;
+                    const curY = 653 + (480 - 653) * p;
                     drawCursor(curX, curY, time >= 9.15 && time <= 9.35);
                 }
-                // 3. AQUÍ SÍ CLOSE-UP: DETALLE DE MESA 3 & ALERGIAS (9.5s - 14.0s)
+                // 3. AQUÍ SÍ CLOSE-UP: DETALLE DE MESA 2 & ALERGIAS (9.5s - 14.0s)
                 else if (time >= 9.5 && time < 14.0) {
                     const localT = time - 9.5;
-                    // Zoom suave que entra al hacer clic en Mesa 3, se mantiene y se aleja suavemente antes del corte
+                    // Zoom suave centrado exactamente en la Mesa 2 (1102, 480)
                     let zoom = 1.0;
                     if (localT < 1.0) {
-                        zoom = 1.0 + Math.sin((localT / 1.0) * Math.PI / 2) * 0.35;
-                    } else if (localT >= 1.0 && localT < 3.3) {
-                        zoom = 1.35;
+                        zoom = 1.0 + Math.sin((localT / 1.0) * Math.PI / 2) * 0.38;
+                    } else if (localT >= 1.0 && localT < 3.2) {
+                        zoom = 1.38;
                     } else {
-                        const outT = (localT - 3.3) / 1.2;
-                        zoom = 1.35 - Math.sin(Math.min(1, outT) * Math.PI / 2) * 0.35;
+                        const outT = (localT - 3.2) / 1.2;
+                        zoom = 1.38 - Math.sin(Math.min(1, outT) * Math.PI / 2) * 0.38;
                     }
                     ctx.save();
-                    ctx.translate(width * 0.52, height * 0.48);
+                    ctx.translate(1102, 480);
                     ctx.scale(zoom, zoom);
-                    ctx.translate(-width * 0.52, -height * 0.48);
+                    ctx.translate(-1102, -480);
                     ctx.drawImage(imgSeating, 0, 0, width, height);
                     ctx.restore();
 
-                    drawMinimalTag('Detalle de Mesa 3 • Alergias & Sillas');
-                    // Cursor inspecciona las sillas de la mesa y luego se desplaza a "Modo Novios"
+                    drawMinimalTag('Detalle de Mesa 2 • Alergias & Banquetes');
+                    // Cursor inspecciona las etiquetas de dietas (Celíaca, Mariscos) y luego sube a la píldora real "👰 Vista Novios" (827, 111)
                     if (localT < 3.0) {
-                        const curX = 670 + Math.sin(localT * 3) * 35;
-                        const curY = 340 + Math.cos(localT * 3) * 20;
+                        const curX = 1102 + Math.sin(localT * 3) * 25;
+                        const curY = 510 + Math.cos(localT * 3) * 15;
                         drawCursor(curX, curY, localT >= 2.2 && localT <= 2.4);
                     } else {
-                        const p = Math.min(1, (localT - 3.0) / 1.4);
-                        const curX = 670 + (880 - 670) * p;
-                        const curY = 340 + (50 - 340) * p;
+                        const p = Math.min(1, (localT - 3.0) / 1.3);
+                        const curX = 1102 + (827 - 1102) * p;
+                        const curY = 480 + (111 - 480) * p;
                         drawCursor(curX, curY, time >= 13.9 && time <= 14.1);
                     }
                 }
@@ -437,28 +447,36 @@ async function runUltraFluidTour() {
                     const localT = time - 14.0;
                     ctx.drawImage(imgNovios, 0, 0, width, height);
                     drawMinimalTag('Modo Novios • Vista Romántica', '#f472b6');
-                    // Cursor navega la interfaz limpia de la pareja y luego va a "Despacho WhatsApp"
-                    const p = Math.min(1, Math.max(0, (localT - 2.5) / 2.3));
-                    const curX = 580 + (105 - 580) * p;
-                    const curY = 260 + (275 - 260) * p;
-                    drawCursor(curX, curY, time >= 18.75 && time <= 18.95);
+                    // Cursor parte del botón de novios (827, 111), recorre el centro y luego va al botón real de WhatsApp (153, 587)
+                    let curX = 827, curY = 111;
+                    if (localT < 2.5) {
+                        const p = Math.min(1, localT / 1.8);
+                        curX = 827 + (640 - 827) * p;
+                        curY = 111 + (320 - 111) * p;
+                        drawCursor(curX, curY, false);
+                    } else {
+                        const p = Math.min(1, (localT - 2.5) / 2.2);
+                        curX = 640 + (153 - 640) * p;
+                        curY = 320 + (587 - 320) * p;
+                        drawCursor(curX, curY, time >= 18.75 && time <= 18.95);
+                    }
                 }
                 // 5. DESPACHO WHATSAPP & BOLETO QR: 100% PANTALLA COMPLETA NATIVA (19.0s - 24.0s)
                 else if (time >= 19.0 && time < 24.0) {
                     const localT = time - 19.0;
                     ctx.drawImage(imgDispatch, 0, 0, width, height);
                     drawMinimalTag('WhatsApp Cloud • Boletos QR', '#22c55e');
-                    // Cursor revisa lista y hace clic en "Ver Boleto QR", luego baja a Hostess
-                    let curX = 105, curY = 275;
-                    if (localT < 2.8) {
+                    // Cursor parte de (153, 587) hacia el botón de plantilla WhatsApp (1040, 260) y luego baja a Hostess (137, 692)
+                    let curX = 153, curY = 587;
+                    if (localT < 2.6) {
                         const p = Math.min(1, localT / 2.0);
-                        curX = 105 + (720 - 105) * p;
-                        curY = 275 + (320 - 275) * p;
-                        drawCursor(curX, curY, localT >= 2.7 && localT <= 2.9);
+                        curX = 153 + (1040 - 153) * p;
+                        curY = 587 + (260 - 587) * p;
+                        drawCursor(curX, curY, localT >= 2.6 && localT <= 2.85);
                     } else {
-                        const p = Math.min(1, (localT - 2.8) / 2.0);
-                        curX = 720 + (105 - 720) * p;
-                        curY = 320 + (325 - 320) * p;
+                        const p = Math.min(1, (localT - 2.6) / 2.1);
+                        curX = 1040 + (137 - 1040) * p;
+                        curY = 260 + (692 - 260) * p;
                         drawCursor(curX, curY, time >= 23.75 && time <= 23.95);
                     }
                 }
@@ -468,7 +486,7 @@ async function runUltraFluidTour() {
                     ctx.drawImage(imgHostess, 0, 0, width, height);
                     drawMinimalTag('Hostess Express • Recepción', '#10b981');
                     // Simulación de escaneo QR y confirmación en puerta
-                    drawCursor(480 + Math.sin(localT * 2) * 15, 270, localT >= 2.6 && localT <= 2.9);
+                    drawCursor(480 + Math.sin(localT * 2) * 15, 280, localT >= 2.6 && localT <= 2.9);
                     if (time >= 26.6 && time <= 28.2) {
                         // Sutil destello esmeralda en el contorno de la pantalla indicando check-in validado
                         ctx.save();
@@ -500,9 +518,9 @@ async function runUltraFluidTour() {
                     ctx.save();
                     ctx.textAlign = 'center';
                     ctx.fillStyle = '#fbbf24';
-                    ctx.font = 'bold 13px -apple-system, sans-serif';
+                    ctx.font = 'bold 12px -apple-system, sans-serif';
                     ctx.letterSpacing = '3px';
-                    ctx.fillText('LA PLATAFORMA PARA EVENTOS INOLVIDABLES', width / 2, height / 2 - 100);
+                    ctx.fillText('¿TU BODA ES EN 6 MESES O EN 2026 / 2027?', width / 2, height / 2 - 100);
 
                     ctx.fillStyle = '#ffffff';
                     ctx.font = 'bold 54px "Playfair Display", Georgia, serif';
@@ -511,17 +529,21 @@ async function runUltraFluidTour() {
                     ctx.fillText('Suite', width / 2 + 130, height / 2 - 35);
 
                     ctx.fillStyle = '#94a3b8';
-                    ctx.font = '400 18px -apple-system, sans-serif';
-                    ctx.fillText('Diseñada para Planners • Amada por los Novios', width / 2, height / 2 + 18);
+                    ctx.font = '400 17px -apple-system, sans-serif';
+                    ctx.fillText('La Suite Inteligente para Novios y Wedding Planners', width / 2, height / 2 + 18);
 
                     ctx.fillStyle = '#c59b27';
                     ctx.beginPath();
-                    ctx.roundRect(width / 2 - 190, height / 2 + 60, 380, 52, 99);
+                    ctx.roundRect(width / 2 - 200, height / 2 + 58, 400, 52, 99);
                     ctx.fill();
 
                     ctx.fillStyle = '#ffffff';
-                    ctx.font = 'bold 17px -apple-system, sans-serif';
-                    ctx.fillText('Prueba 15 Días Gratis en paseboda.com', width / 2, height / 2 + 93);
+                    ctx.font = 'bold 16px -apple-system, sans-serif';
+                    ctx.fillText('Prueba 15 Días Gratis en paseboda.com', width / 2, height / 2 + 91);
+
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.font = '500 13px -apple-system, sans-serif';
+                    ctx.fillText('💬 Dudas o Asesoría por WhatsApp: 81 2219 9352', width / 2, height / 2 + 138);
                     ctx.restore();
                 }
 

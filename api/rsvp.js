@@ -1,40 +1,14 @@
 // ==========================================================================
 // VERCEL SERVERLESS API: LIVE RSVP WEB RELAY (/api/rsvp)
-// Recibe confirmaciones de invitaciones web, notifica a Telegram en tiempo real
-// y sincroniza con el Wedding Planner CRM & Seating Chart
+// Persistencia en la nube (lib/db.js) + sincronización directa con la boda
 // ==========================================================================
 
-const DEFAULT_BOT_TOKEN = '8805191453:AAEMzlCf11tzcD8PK6OL7UtEzIY-UZeWZ0A';
-const DEFAULT_CHAT_ID = '1374411558';
-
-global.__weddingRsvpStore = global.__weddingRsvpStore || {
-    aleypablo: [
-        {
-            id: 'rsvp_init_1',
-            weddingId: 'aleypablo',
-            name: 'Lic. Fernando Valenzuela',
-            phone: '+52 55 4433 2211',
-            attendance: 'yes',
-            passes: 2,
-            adultsCount: 2,
-            kidsCount: 0,
-            companion: 'Sra. Elena de Valenzuela',
-            menu: 'Filete Angus / Salmón',
-            allergies: 'Sin Gluten',
-            song: 'Frank Sinatra - Fly Me to the Moon',
-            message: '¡Muchas felicidades a los dos! Nos vemos en Morelos.',
-            createdAt: new Date().toISOString()
-        }
-    ]
-};
-
-// (Las confirmaciones de comensales solo van a la base de datos de la Planner y a WhatsApp, NO a Telegram)
+const { getRsvps, saveRsvps, getWedding, saveWedding } = require('../lib/db');
 
 module.exports = async (req, res) => {
-    // CORS headers
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Paseboda-Token');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
     if (req.method === 'OPTIONS') {
@@ -44,21 +18,19 @@ module.exports = async (req, res) => {
     const queryWedding = (req.query && req.query.wedding) || (req.body && req.body.weddingId);
     const weddingId = (queryWedding || 'aleypablo').toString().toLowerCase();
 
-    if (!global.__weddingRsvpStore[weddingId]) {
-        global.__weddingRsvpStore[weddingId] = [];
-    }
+    try {
+        const list = await getRsvps(weddingId);
 
-    if (req.method === 'GET') {
-        return res.status(200).json({
-            ok: true,
-            weddingId,
-            total: global.__weddingRsvpStore[weddingId].length,
-            rsvps: global.__weddingRsvpStore[weddingId]
-        });
-    }
+        if (req.method === 'GET') {
+            return res.status(200).json({
+                ok: true,
+                weddingId,
+                total: list.length,
+                rsvps: list
+            });
+        }
 
-    if (req.method === 'POST') {
-        try {
+        if (req.method === 'POST') {
             const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
             const {
                 name,
@@ -71,16 +43,15 @@ module.exports = async (req, res) => {
                 menu = '',
                 allergies = 'Ninguna',
                 song = '',
-                message = '',
-                weddingTitle = 'Boda Ale & Pablo'
+                message = ''
             } = body;
 
-            if (!name) {
+            if (!name || !String(name).trim()) {
                 return res.status(400).json({ ok: false, error: 'Nombre de invitado requerido' });
             }
 
-            const cleanName = name.trim();
-            const cleanPhone = (phone || '').trim();
+            const cleanName = String(name).trim();
+            const cleanPhone = String(phone || '').trim();
             const isAttending = (attendance === 'yes');
 
             const newRsvp = {
@@ -93,41 +64,92 @@ module.exports = async (req, res) => {
                 passes: isAttending ? (parseInt(passes, 10) || 1) : 0,
                 adultsCount: isAttending ? (parseInt(adultsCount, 10) || 1) : 0,
                 kidsCount: isAttending ? (parseInt(kidsCount, 10) || 0) : 0,
-                companion: (companion || '').trim(),
-                menu: (menu || 'Menú Fijo de Gala').trim(),
-                allergies: (allergies || 'Ninguna').trim(),
-                song: (song || '').trim(),
-                message: (message || '').trim(),
+                companion: String(companion || '').trim(),
+                menu: String(menu || 'Menú Fijo de Gala').trim(),
+                allergies: String(allergies || 'Ninguna').trim(),
+                song: String(song || '').trim(),
+                message: String(message || '').trim(),
                 createdAt: new Date().toISOString()
             };
 
-            // Guardar en la memoria global de este entorno
-            // Si ya existía una confirmación previa del mismo invitado/teléfono, actualizarla
-            const existingIdx = global.__weddingRsvpStore[weddingId].findIndex(r => 
-                (cleanPhone && r.phone === cleanPhone) || 
-                (r.name.toLowerCase() === cleanName.toLowerCase())
-            );
+            const cleanDigits = cleanPhone.replace(/\D/g, '');
+            const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
+
+            const existingIdx = list.findIndex(r => {
+                const rDigits = String(r.phone || '').replace(/\D/g, '');
+                const rLast10 = rDigits.length >= 10 ? rDigits.slice(-10) : rDigits;
+                const phoneMatch = last10.length >= 8 && rLast10.length >= 8 && last10 === rLast10;
+                const nameMatch = String(r.name || '').toLowerCase() === cleanName.toLowerCase();
+                return phoneMatch || nameMatch;
+            });
 
             if (existingIdx >= 0) {
-                global.__weddingRsvpStore[weddingId][existingIdx] = {
-                    ...global.__weddingRsvpStore[weddingId][existingIdx],
+                list[existingIdx] = {
+                    ...list[existingIdx],
                     ...newRsvp,
+                    id: list[existingIdx].id,
                     updatedAt: new Date().toISOString()
                 };
             } else {
-                global.__weddingRsvpStore[weddingId].unshift(newRsvp);
+                list.unshift(newRsvp);
+            }
+
+            await saveRsvps(weddingId, list);
+
+            // Actualizar también directamente la boda persistente si existe en la nube
+            const cloudWedding = await getWedding(weddingId);
+            if (cloudWedding && Array.isArray(cloudWedding.guests)) {
+                const guestMatch = cloudWedding.guests.find(g => {
+                    const gDigits = String(g.phone || '').replace(/\D/g, '');
+                    const gLast10 = gDigits.length >= 10 ? gDigits.slice(-10) : gDigits;
+                    return (last10.length >= 8 && gLast10 === last10) ||
+                           String(g.name || '').trim().toLowerCase() === cleanName.toLowerCase();
+                });
+
+                if (guestMatch) {
+                    guestMatch.status = newRsvp.status;
+                    if (newRsvp.passes > 0) guestMatch.confirmedPasses = Math.min(newRsvp.passes, guestMatch.passes || newRsvp.passes);
+                    if (newRsvp.companion) guestMatch.companion = newRsvp.companion;
+                    if (newRsvp.menu) {
+                        guestMatch.menu = newRsvp.menu;
+                        guestMatch.guest1Menu = newRsvp.menu;
+                    }
+                    if (newRsvp.allergies) {
+                        guestMatch.allergies = newRsvp.allergies;
+                        guestMatch.guest1Allergies = newRsvp.allergies;
+                    }
+                } else {
+                    cloudWedding.guests.push({
+                        id: 'g_web_' + Date.now(),
+                        name: cleanName,
+                        phone: cleanPhone,
+                        email: '',
+                        passes: Math.max(1, newRsvp.passes),
+                        confirmedPasses: newRsvp.passes,
+                        companion: newRsvp.companion,
+                        menu: newRsvp.menu,
+                        allergies: newRsvp.allergies,
+                        guest1Menu: newRsvp.menu,
+                        guest1Allergies: newRsvp.allergies,
+                        status: newRsvp.status,
+                        tableId: null,
+                        source: 'web_invitation',
+                        createdAt: newRsvp.createdAt
+                    });
+                }
+                await saveWedding(weddingId, cloudWedding, cloudWedding.ownerEmail || '');
             }
 
             return res.status(200).json({
                 ok: true,
-                message: 'Confirmación registrada exitosamente',
+                message: 'Confirmación registrada exitosamente en la nube',
                 rsvp: newRsvp
             });
-        } catch (err) {
-            console.error('Error procesando RSVP POST:', err);
-            return res.status(500).json({ ok: false, error: err.message });
         }
-    }
 
-    return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+        return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+    } catch (err) {
+        console.error('[API /api/rsvp error]:', err);
+        return res.status(500).json({ ok: false, error: err.message });
+    }
 };

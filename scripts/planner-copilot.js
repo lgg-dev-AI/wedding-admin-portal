@@ -158,8 +158,8 @@ const KNOWLEDGE_BASE = [
         actionTab: 'dashboard'
     },
     {
-        keywords: ['planes', 'essential', 'signature', 'atelier', 'precios', 'upgrade', 'costo', 'stripe'],
-        answer: '⚙️ <strong>¿Cuáles son los planes de PaseBoda?</strong><br><br>• <strong>🥉 Essential ($800 MXN/mes):</strong> 1-3 bodas · Hasta 50 invitados por boda · CRM, regalos y confirmaciones manuales.<br>• <strong>🥈 Signature Pro ($1,500 MXN/mes):</strong> 1-10 bodas · Hasta 100 invitados · WhatsApp masivo, Plano 2D, Check-in QR Hostess y Playlist.<br>• <strong>👑 Atelier Elite ($2,800 MXN/mes):</strong> Hasta 15 bodas · Invitados ilimitados · Minuta Día D, Barra, Proveedores y Marca Blanca.',
+        keywords: ['planes', 'signature', 'atelier', 'boda unica', 'precios', 'upgrade', 'costo', 'stripe', 'anual'],
+        answer: '⚙️ <strong>¿Cuáles son los planes oficiales de PaseBoda?</strong><br><br>• <strong>🥈 Plan Signature Pro ($1,990 MXN/mes o $19,900 MXN/año):</strong> 1 a 10 bodas simultáneas · Invitaciones Web, WhatsApp Meta API, Mesas 2D, Kanban, Contratos, Hostess QR, Álbum y Playlist.<br>• <strong>👑 Plan Atelier Elite ($3,290 MXN/mes o $32,900 MXN/año):</strong> Hasta 15 bodas · Marca Blanca Total, Calculadora de Barra, Design Studio, Dossiers PDF ilimitados y Soporte VIP.<br>• <strong>💍 Pase Boda Única ($4,820 MXN pago único):</strong> Acceso total a 1 boda durante 12 meses sin mensualidades.',
         actionTab: 'settings'
     },
     {

@@ -1,6 +1,6 @@
 .vercel
 .env*
-
+.data
 node_modules
 *.mp4
 *.webm
