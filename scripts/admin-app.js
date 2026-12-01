@@ -2505,7 +2505,7 @@ function renderDayDSOSVendors() {
 }
 
 // =============================================================================
-// FEATURE 3: 📥 IMPORTADOR EXCEL / CSV DE INVITADOS
+// FEATURE 3: 📥 IMPORTADOR EXCEL / CSV DE INVITADOS (EXCEL .XLSX + CSV + PEGAR)
 // =============================================================================
 let parsedCsvGuestsBuffer = [];
 
@@ -2515,12 +2515,16 @@ function openImportGuestsModal() {
     const pasteInput = document.getElementById('csvPasteText');
     const previewBox = document.getElementById('importCsvPreviewBox');
     const confirmBtn = document.getElementById('btnConfirmImportCsv');
+    const appendRadio = document.getElementById('importModeAppend');
 
     if (fileInput) fileInput.value = '';
     if (pasteInput) pasteInput.value = '';
+    if (appendRadio) appendRadio.checked = true;
     if (previewBox) previewBox.style.display = 'none';
     if (confirmBtn) {
         confirmBtn.disabled = true;
+        confirmBtn.style.opacity = '0.55';
+        confirmBtn.style.cursor = 'not-allowed';
         confirmBtn.innerText = '🚀 Confirmar e Importar';
     }
 
@@ -2533,35 +2537,79 @@ function closeImportGuestsModal() {
 }
 
 function downloadGuestCsvTemplate() {
-    const csvContent = 
-`Nombre Completo,Telefono WhatsApp,Pases,Acompañante,Menu,Alergias,Mesa Opcional
-Lic. Roberto Cantú,8115203344,2,Sra. Marcela de Cantú,Filete de Res,Ninguna,Mesa 1
-Dr. Fernando Villalobos,5512345678,1,,Salmón Glaseado,Gluten,Mesa 2
-Arq. Lucía Garza,8187654321,2,Ing. Pablo Garza,Vegetariano,Nueces,Mesa 1
-Ing. Sofía Mendoza,8123456789,1,,Filete de Res,Mariscos,Mesa 3`;
+    const csvContent = [
+        'Nombre Completo,Telefono WhatsApp,Pases,Acompañante,Menu,Alergias,Mesa Opcional',
+        'Lic. Roberto Cantú,8115203344,2,Sra. Marcela de Cantú,Filete de Res,Ninguna,Mesa 1',
+        'Dr. Fernando Villalobos,5512345678,1,,Salmón Glaseado,Sin Gluten,Mesa 2',
+        'Arq. Lucía Garza,8187654321,2,Ing. Pablo Garza,,,',
+        'Fam. Mendoza Ruiz,3319876543,4,,,,'
+    ].join('\r\n');
 
     const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'plantilla_invitados_wedding_os.csv';
+    a.download = 'plantilla_invitados_paseboda.csv';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('📥 Plantilla CSV descargada con éxito.');
+    showToast('📥 Plantilla CSV oficial descargada.');
 }
 
 function handleCsvFileSelected(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
 
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const isExcelBinary = ext === 'xlsx' || ext === 'xls';
+
     const reader = new FileReader();
     reader.onload = (e) => {
-        const text = e.target.result;
-        processRawCsvText(text);
+        try {
+            const buffer = e.target.result;
+            const bytes = new Uint8Array(buffer);
+            const looksLikeZipOrOle = bytes.length > 4 && (
+                (bytes[0] === 0x50 && bytes[1] === 0x4B) || // PK (.xlsx)
+                (bytes[0] === 0xD0 && bytes[1] === 0xCF)    // OLE (.xls)
+            );
+
+            if (isExcelBinary || looksLikeZipOrOle) {
+                if (typeof XLSX === 'undefined') {
+                    alert('⚠️ No se pudo cargar el lector de Excel (.xlsx). Por favor guarda tu archivo como CSV o pega las celdas directamente en el recuadro de abajo.');
+                    return;
+                }
+                const workbook = XLSX.read(bytes, { type: 'array' });
+                const firstSheetName = workbook.SheetNames.find(name => {
+                    const s = workbook.Sheets[name];
+                    return s && s['!ref'];
+                }) || workbook.SheetNames[0];
+
+                if (!firstSheetName) {
+                    showToast('⚠️ El archivo de Excel está vacío.');
+                    return;
+                }
+                const sheet = workbook.Sheets[firstSheetName];
+                const tsvText = XLSX.utils.sheet_to_csv(sheet, { FS: '\t', blankrows: false });
+                processRawCsvText(tsvText);
+                return;
+            }
+
+            // Decodificación inteligente UTF-8 con respaldo automático Windows-1252 (Excel en Español/México)
+            let decodedText = '';
+            try {
+                decodedText = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+            } catch (utfErr) {
+                decodedText = new TextDecoder('windows-1252').decode(bytes);
+            }
+            decodedText = decodedText.replace(/^\uFEFF/, '');
+            processRawCsvText(decodedText);
+        } catch (err) {
+            console.error('Error leyendo archivo de invitados:', err);
+            showToast('⚠️ No se pudo leer el archivo seleccionado. Verifica el formato.');
+        }
     };
-    reader.readAsText(file, 'UTF-8');
+    reader.readAsArrayBuffer(file);
 }
 
 function handleCsvPasteInput(text) {
@@ -2569,7 +2617,12 @@ function handleCsvPasteInput(text) {
         const previewBox = document.getElementById('importCsvPreviewBox');
         const confirmBtn = document.getElementById('btnConfirmImportCsv');
         if (previewBox) previewBox.style.display = 'none';
-        if (confirmBtn) confirmBtn.disabled = true;
+        if (confirmBtn) {
+            confirmBtn.disabled = true;
+            confirmBtn.style.opacity = '0.55';
+            confirmBtn.style.cursor = 'not-allowed';
+            confirmBtn.innerText = '🚀 Confirmar e Importar';
+        }
         parsedCsvGuestsBuffer = [];
         return;
     }
@@ -2579,19 +2632,38 @@ function handleCsvPasteInput(text) {
 function processRawCsvText(rawText) {
     parsedCsvGuestsBuffer = parseGuestCsv(rawText);
     renderCsvImportPreview();
+    if (rawText && rawText.trim().length > 3 && parsedCsvGuestsBuffer.length === 0) {
+        showToast('⚠️ No se detectaron filas válidas. Revisa que haya al menos una columna de Nombre.');
+    }
 }
 
 function parseGuestCsv(rawText) {
     if (!rawText || !rawText.trim()) return [];
-    
-    const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+
+    const cleaned = rawText.replace(/^\uFEFF/, '');
+    const lines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
     if (lines.length === 0) return [];
 
-    // Detect delimiter: tab (\t), semicolon (;) or comma (,)
-    const firstLine = lines[0];
+    // Detectar delimitador contando ocurrencias fuera de comillas (	, ; o ,)
+    const countUnquoted = (str, sep) => {
+        let count = 0;
+        let inQuotes = false;
+        for (let i = 0; i < str.length; i++) {
+            const ch = str[i];
+            if (ch === '"') inQuotes = !inQuotes;
+            else if (ch === sep && !inQuotes) count++;
+        }
+        return count;
+    };
+
+    const sampleLine = lines[0];
+    const tabCount = countUnquoted(sampleLine, '\t');
+    const semiCount = countUnquoted(sampleLine, ';');
+    const commaCount = countUnquoted(sampleLine, ',');
+
     let delimiter = ',';
-    if (firstLine.includes('\t')) delimiter = '\t';
-    else if (firstLine.includes(';') && !firstLine.includes(',')) delimiter = ';';
+    if (tabCount > 0 && tabCount >= semiCount && tabCount >= commaCount) delimiter = '\t';
+    else if (semiCount > commaCount) delimiter = ';';
 
     const parseLine = (line) => {
         const result = [];
@@ -2599,8 +2671,13 @@ function parseGuestCsv(rawText) {
         let inQuotes = false;
         for (let i = 0; i < line.length; i++) {
             const char = line[i];
-            if (char === '"' || char === "'") {
-                inQuotes = !inQuotes;
+            if (char === '"') {
+                if (inQuotes && line[i + 1] === '"') {
+                    cur += '"';
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
             } else if (char === delimiter && !inQuotes) {
                 result.push(cur.trim().replace(/^["']|["']$/g, ''));
                 cur = '';
@@ -2612,58 +2689,99 @@ function parseGuestCsv(rawText) {
         return result;
     };
 
-    const headerTokens = parseLine(lines[0]).map(h => h.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
-    const isHeaderRow = headerTokens.some(h => 
-        h.includes('nombre') || h.includes('name') || 
-        h.includes('telefono') || h.includes('phone') || h.includes('celular') ||
-        h.includes('pase') || h.includes('invitado')
+    const normalizeHeader = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const headerTokens = parseLine(lines[0]).map(normalizeHeader);
+
+    const isHeaderRow = headerTokens.some(h =>
+        h.includes('nombre') || h.includes('familia') || h.includes('titular') || h.includes('name') ||
+        h.includes('telefono') || h.includes('celular') || h.includes('whatsapp') || h.includes('phone') ||
+        h.includes('pase') || h.includes('boleto') || h.includes('lugar') || h === 'invitado' || h === 'invitados'
     );
 
-    let colMap = { name: 0, phone: 1, passes: 2, companion: 3, menu: 4, allergies: 5, table: 6 };
+    let colMap = { name: 0, phone: 1, passes: 2, companion: 3, menu: 4, allergies: 5, table: 6, status: -1, email: -1 };
 
     let startIndex = 0;
     if (isHeaderRow) {
         startIndex = 1;
+        colMap = { name: -1, phone: -1, passes: -1, companion: -1, menu: -1, allergies: -1, table: -1, status: -1, email: -1 };
         headerTokens.forEach((col, idx) => {
-            if (col.includes('nom') || col.includes('invitado') || col.includes('name')) colMap.name = idx;
-            else if (col.includes('tel') || col.includes('cel') || col.includes('phone') || col.includes('movil')) colMap.phone = idx;
-            else if (col.includes('pas') || col.includes('lug') || col.includes('cant') || col.includes('ticket')) colMap.passes = idx;
-            else if (col.includes('acomp') || col.includes('pareja') || col.includes('guest2')) colMap.companion = idx;
-            else if (col.includes('men') || col.includes('plat') || col.includes('comid')) colMap.menu = idx;
-            else if (col.includes('aler') || col.includes('restri') || col.includes('dieta')) colMap.allergies = idx;
-            else if (col.includes('mes') || col.includes('tabl')) colMap.table = idx;
+            if (!col) return;
+            if (colMap.name === -1 && (col.includes('nom') || col.includes('fam') || col.includes('titular') || col.includes('name') || col === 'invitado')) {
+                colMap.name = idx;
+            } else if (colMap.phone === -1 && (col.includes('tel') || col.includes('cel') || col.includes('whats') || col === 'wa' || col.includes('phone') || col.includes('movil') || col.includes('numero'))) {
+                colMap.phone = idx;
+            } else if (colMap.passes === -1 && (col.includes('pas') || col.includes('lug') || col.includes('cant') || col.includes('boleto') || col.includes('ticket') || col === 'pax' || col === 'invitados' || col === 'personas')) {
+                colMap.passes = idx;
+            } else if (colMap.companion === -1 && (col.includes('acomp') || col.includes('pareja') || col.includes('espos') || col.includes('guest2') || col.includes('plus'))) {
+                colMap.companion = idx;
+            } else if (colMap.menu === -1 && (col.includes('men') || col.includes('plat') || col.includes('comid'))) {
+                colMap.menu = idx;
+            } else if (colMap.allergies === -1 && (col.includes('aler') || col.includes('restri') || col.includes('diet') || col.includes('intol'))) {
+                colMap.allergies = idx;
+            } else if (colMap.table === -1 && (col.includes('mes') || col.includes('tabl') || col.includes('ubic'))) {
+                colMap.table = idx;
+            } else if (colMap.status === -1 && (col.includes('est') || col.includes('rsvp') || col.includes('confirm') || col.includes('asist'))) {
+                colMap.status = idx;
+            } else if (colMap.email === -1 && (col.includes('mail') || col.includes('correo'))) {
+                colMap.email = idx;
+            }
         });
+        if (colMap.name === -1) colMap.name = 0;
     }
 
     const parsedGuests = [];
     for (let i = startIndex; i < lines.length; i++) {
         const row = parseLine(lines[i]);
-        if (row.length === 0 || !row[colMap.name]) continue;
+        if (!row || row.every(cell => !cell || !cell.trim())) continue;
 
-        const name = (row[colMap.name] || '').trim();
+        const getCol = (idx) => (idx >= 0 && idx < row.length ? (row[idx] || '').trim() : '');
+
+        const name = getCol(colMap.name);
         if (name.length < 2) continue;
 
-        const rawPhone = (row[colMap.phone] || '').replace(/[^\d+]/g, '');
-        const passesRaw = parseInt(row[colMap.passes]);
-        const passes = (!isNaN(passesRaw) && passesRaw >= 1) ? Math.min(passesRaw, 10) : 1;
-        const companion = (row[colMap.companion] || '').trim();
-        const rawMenu = (row[colMap.menu] || '').toLowerCase();
-        let menu = 'filete';
-        if (rawMenu.includes('pesc') || rawMenu.includes('salm')) menu = 'salmon';
-        else if (rawMenu.includes('veg') || rawMenu.includes('plant')) menu = 'vegano';
-        else if (rawMenu.includes('inf') || rawMenu.includes('nin')) menu = 'infantil';
+        // Limpiar posible sufijo decimal de Excel (ej. 8115203344.0)
+        const rawPhoneStr = getCol(colMap.phone).replace(/\.0+$/, '');
+        const cleanPhone = rawPhoneStr.replace(/[^\d+]/g, '');
 
-        const allergies = (row[colMap.allergies] || '').trim();
-        const table = (row[colMap.table] || '').trim();
+        const passesRaw = parseInt(getCol(colMap.passes), 10);
+        const passes = (!isNaN(passesRaw) && passesRaw >= 1) ? Math.min(passesRaw, 15) : 1;
+
+        const companion = getCol(colMap.companion);
+
+        const rawMenuNorm = normalizeHeader(getCol(colMap.menu));
+        let menu = null;
+        if (rawMenuNorm && rawMenuNorm !== '-' && rawMenuNorm !== 'ninguno' && rawMenuNorm !== 'pendiente' && rawMenuNorm !== 'por definir') {
+            if (rawMenuNorm.includes('pesc') || rawMenuNorm.includes('salm')) menu = 'salmon';
+            else if (rawMenuNorm.includes('risot')) menu = 'risotto';
+            else if (rawMenuNorm.includes('veg') || rawMenuNorm.includes('plant')) menu = 'vegano';
+            else if (rawMenuNorm.includes('inf') || rawMenuNorm.includes('nin')) menu = 'infantil';
+            else if (rawMenuNorm.includes('filet') || rawMenuNorm.includes('res') || rawMenuNorm.includes('carn')) menu = 'filete';
+            else menu = getCol(colMap.menu);
+        }
+
+        const rawAllergies = getCol(colMap.allergies);
+        const allergies = rawAllergies || 'Ninguna';
+        const table = getCol(colMap.table);
+        const email = getCol(colMap.email);
+
+        const rawStatusNorm = normalizeHeader(getCol(colMap.status));
+        let explicitStatus = null;
+        if (rawStatusNorm) {
+            if (rawStatusNorm.includes('confirm') || rawStatusNorm === 'si' || rawStatusNorm.includes('asist')) explicitStatus = 'confirmed';
+            else if (rawStatusNorm.includes('declin') || rawStatusNorm.includes('cancel') || rawStatusNorm === 'no') explicitStatus = 'declined';
+            else if (rawStatusNorm.includes('pend')) explicitStatus = 'pending';
+        }
 
         parsedGuests.push({
             name,
-            phone: rawPhone || '8100000000',
+            phone: cleanPhone,
             passes,
-            companion: passes > 1 ? (companion || 'Acompañante') : '',
+            companion: passes > 1 ? companion : '',
             menu,
-            allergies: allergies || 'Ninguna',
-            table
+            allergies,
+            table,
+            email,
+            explicitStatus
         });
     }
 
@@ -2681,33 +2799,48 @@ function renderCsvImportPreview() {
     if (parsedCsvGuestsBuffer.length === 0) {
         previewBox.style.display = 'none';
         confirmBtn.disabled = true;
+        confirmBtn.style.opacity = '0.55';
+        confirmBtn.style.cursor = 'not-allowed';
         confirmBtn.innerText = '🚀 Confirmar e Importar';
         return;
     }
 
+    const totalPax = parsedCsvGuestsBuffer.reduce((s, g) => s + (g.passes || 1), 0);
     previewBox.style.display = 'block';
-    if (countBadge) countBadge.innerText = `✓ ${parsedCsvGuestsBuffer.length} invitados detectados listos para importar`;
+    if (countBadge) countBadge.innerText = `✓ ${parsedCsvGuestsBuffer.length} familias detectadas (${totalPax} pases)`;
     confirmBtn.disabled = false;
+    confirmBtn.style.opacity = '1';
+    confirmBtn.style.cursor = 'pointer';
     confirmBtn.innerText = `🚀 Importar ${parsedCsvGuestsBuffer.length} Invitados`;
 
-    // Render first 8 rows preview
-    const previewRows = parsedCsvGuestsBuffer.slice(0, 8);
-    tbody.innerHTML = previewRows.map(g => `
+    const previewRows = parsedCsvGuestsBuffer.slice(0, 10);
+    tbody.innerHTML = previewRows.map(g => {
+        const metaInfo = [g.menu, g.table].filter(Boolean).join(' · ') || 'Por definir en RSVP';
+        return `
         <tr style="border-bottom:1px solid #f1f5f9;">
-            <td style="padding:6px 10px; font-weight:700;">${g.name}</td>
-            <td style="padding:6px 10px; color:#475569;">${g.phone}</td>
-            <td style="padding:6px 10px; text-align:center;">${g.passes}</td>
+            <td style="padding:6px 10px; font-weight:700; color:#0f172a;">${g.name}</td>
+            <td style="padding:6px 10px; color:#475569;">${g.phone || '<span style="color:#94a3b8;">Sin teléfono</span>'}</td>
+            <td style="padding:6px 10px; text-align:center; font-weight:700;">${g.passes}</td>
             <td style="padding:6px 10px; color:#64748b;">${g.companion || '—'}</td>
-            <td style="padding:6px 10px;">${g.menu}</td>
+            <td style="padding:6px 10px; color:#475569;">${metaInfo}</td>
         </tr>
-    `).join('');
+        `;
+    }).join('');
 }
 
 function executeGuestImport() {
     if (parsedCsvGuestsBuffer.length === 0) return;
 
+    if (!currentWeddingId) {
+        alert('⚠️ Primero crea o selecciona una boda activa antes de importar tu lista de invitados.');
+        return;
+    }
+
     const data = (typeof getWeddingState === 'function') ? getWeddingState(currentWeddingId) : currentData;
-    if (!data) return;
+    if (!data) {
+        alert('⚠️ No se encontró la boda activa. Selecciona un evento en la barra superior.');
+        return;
+    }
 
     const modeRadio = document.querySelector('input[name="importMode"]:checked');
     const isAppend = modeRadio ? modeRadio.value === 'append' : true;
@@ -2716,58 +2849,112 @@ function executeGuestImport() {
         data.guests = [];
     }
 
+    if (!isAppend && data.guests.length > 0) {
+        const ok = confirm(`⚠️ Vas a REEMPLAZAR los ${data.guests.length} invitados actuales por los ${parsedCsvGuestsBuffer.length} registros de tu archivo.\n\n¿Deseas continuar?`);
+        if (!ok) return;
+    }
+
     let addedCount = 0;
     let skippedCount = 0;
 
     if (!isAppend) {
         data.guests = [];
+        if (Array.isArray(data.tables)) {
+            data.tables.forEach(t => { if (Array.isArray(t.guests)) t.guests = []; });
+        }
     }
 
+    const getPhoneLast10 = (p) => {
+        const d = (p || '').replace(/\D/g, '');
+        return d.length >= 10 ? d.slice(-10) : d;
+    };
+
+    const normName = (n) => (n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
     parsedCsvGuestsBuffer.forEach((g, idx) => {
-        const normalizedPhone = (typeof normalizeMexicanPhone === 'function') ? normalizeMexicanPhone(g.phone) : g.phone;
-        
-        // Prevent duplicate phone numbers in append mode
-        if (isAppend && data.guests.some(existing => existing.phone && existing.phone.replace(/\D/g, '') === g.phone.replace(/\D/g, ''))) {
-            skippedCount++;
-            return;
+        const incomingLast10 = getPhoneLast10(g.phone);
+
+        // En modo Agregar, omitir teléfonos repetidos (comparando los últimos 10 dígitos para empatar +52 y 10 dígitos)
+        if (isAppend) {
+            if (incomingLast10.length >= 8) {
+                const isDupPhone = data.guests.some(existing => {
+                    const exLast10 = getPhoneLast10(existing.phone);
+                    return exLast10.length >= 8 && exLast10 === incomingLast10;
+                });
+                if (isDupPhone) {
+                    skippedCount++;
+                    return;
+                }
+            } else {
+                // Si viene sin teléfono, evitar duplicar exactamente el mismo nombre sin teléfono
+                const isDupEmptyPhoneName = data.guests.some(existing =>
+                    !getPhoneLast10(existing.phone) && normName(existing.name) === normName(g.name)
+                );
+                if (isDupEmptyPhoneName) {
+                    skippedCount++;
+                    return;
+                }
+            }
         }
+
+        const formattedPhone = g.phone
+            ? ((typeof normalizeMexicanPhone === 'function') ? normalizeMexicanPhone(g.phone) : g.phone)
+            : '';
 
         let assignedTableId = null;
+        let matchedTableObj = null;
         if (g.table && Array.isArray(data.tables)) {
-            const tableMatch = data.tables.find(t => t.name.toLowerCase() === g.table.toLowerCase());
-            if (tableMatch) assignedTableId = tableMatch.id;
+            const targetTable = g.table.toLowerCase().trim();
+            matchedTableObj = data.tables.find(t => {
+                const tName = (t.name || '').toLowerCase().trim();
+                return tName === targetTable ||
+                       tName.startsWith(targetTable + ' ') ||
+                       tName.startsWith(targetTable + '-') ||
+                       ( /^d+$/.test(targetTable) && (tName === `mesa ${targetTable}` || tName.startsWith(`mesa ${targetTable} `) || tName.startsWith(`mesa ${targetTable}-`)) );
+            });
+            if (matchedTableObj) assignedTableId = matchedTableObj.id;
         }
 
+        const finalStatus = g.explicitStatus || (assignedTableId ? 'confirmed' : 'pending');
+        const guestId = 'g_' + (Date.now() + idx);
+
         const newGuest = {
-            id: 'g_' + (Date.now() + idx),
+            id: guestId,
             name: g.name,
-            phone: normalizedPhone,
-            email: '',
+            phone: formattedPhone,
+            email: g.email || '',
             passes: g.passes,
-            companion: g.companion,
-            menu: g.menu,
-            allergies: g.allergies,
-            guest1Menu: g.menu,
-            guest1Allergies: g.allergies,
-            companionMenu: g.companion ? (g.menu === 'salmon' ? 'filete' : 'salmon') : null,
+            confirmedPasses: finalStatus === 'confirmed' ? g.passes : 0,
+            companion: g.companion || '',
+            menu: g.menu || null,
+            allergies: g.allergies || 'Ninguna',
+            guest1Menu: g.menu || null,
+            guest1Allergies: g.allergies || 'Ninguna',
+            companionMenu: (g.companion && g.menu) ? g.menu : null,
             companionAllergies: 'Ninguna',
-            status: 'confirmed',
+            status: finalStatus,
             tableId: assignedTableId,
-            dispatchStatus: 'pending'
+            dispatchStatus: 'pending',
+            sentDate: null,
+            createdAt: new Date().toISOString()
         };
 
         data.guests.push(newGuest);
+        if (matchedTableObj && Array.isArray(matchedTableObj.guests) && !matchedTableObj.guests.includes(guestId)) {
+            matchedTableObj.guests.push(guestId);
+        }
         addedCount++;
     });
 
+    currentData = data;
     saveWeddingState(currentWeddingId, data);
     closeImportGuestsModal();
 
-    // Refresh all related views
+    // Refrescar todas las vistas conectadas
     if (typeof renderGuestTable === 'function') renderGuestTable();
-    if (typeof renderDashboard === 'function') renderDashboard();
     if (typeof renderDispatchTab === 'function') renderDispatchTab();
+    if (typeof renderDashboard === 'function') renderDashboard();
     if (typeof renderSeatingChart === 'function') renderSeatingChart();
 
-    showToast(`🎉 ¡Importación completada! ${addedCount} invitados agregados.${skippedCount > 0 ? ` (${skippedCount} omitidos por teléfono duplicado).` : ''}`);
+    showToast(`🎉 ¡Importación exitosa! ${addedCount} familias agregadas${skippedCount > 0 ? ` (${skippedCount} omitidas por teléfono repetido)` : ''}.`);
 }

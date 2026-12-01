@@ -8,9 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles/admin.css?v=20261102_repaint_v2">
+    <link rel="stylesheet" href="styles/admin.css?v=20261130_csv_v1">
     <script src="https://js.stripe.com/v3/"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
         /* MODO STANDALONE PARA PORTAL DEL INVITADO (?portal=g4 o ?guest=g4) */
         body.guest-portal-standalone-mode {
@@ -3584,54 +3585,58 @@
             </div>
             <div class="modal-body" style="padding: 20px 24px;">
                 <!-- TEMPLATE DOWNLOAD BANNER -->
-                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div style="background:linear-gradient(135deg, #f0f9ff 0%, #ecfdf5 100%); border:1px solid #bae6fd; border-radius:10px; padding:13px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                     <div>
-                        <strong style="font-size:0.86rem; color:#0f172a;">¿No tienes el formato exacto?</strong>
-                        <p style="margin:2px 0 0; font-size:0.75rem; color:#64748b;">Descarga la plantilla oficial con encabezados compatibles.</p>
+                        <strong style="font-size:0.88rem; color:#0f172a; display:block;">¿No tienes el formato exacto?</strong>
+                        <p style="margin:2px 0 0; font-size:0.76rem; color:#475569;">Descarga la plantilla oficial lista para abrir en Excel o Google Sheets.</p>
                     </div>
-                    <button type="button" class="btn-action secondary" onclick="downloadGuestCsvTemplate()" style="font-size:0.76rem; padding:6px 14px;">
-                        📄 Descargar Plantilla CSV
+                    <button type="button" class="btn-download-csv-template" onclick="downloadGuestCsvTemplate()">
+                        <span>📥</span>
+                        <span>Descargar Plantilla CSV</span>
                     </button>
                 </div>
 
                 <!-- SELECTOR DE ARCHIVO O PEGAR TEXTO -->
                 <div class="form-group mb-3">
-                    <label class="form-label">1. Sube tu archivo CSV o Excel exportado:</label>
-                    <input type="file" id="csvFileInput" accept=".csv, .txt" class="form-input" style="padding:10px;" onchange="handleCsvFileSelected(event)">
+                    <label class="form-label">1. Sube tu archivo Excel (.xlsx, .xls) o CSV exportado:</label>
+                    <input type="file" id="csvFileInput" accept=".csv, .xlsx, .xls, .tsv, .txt" class="form-input" style="padding:10px; background:#f8fafc; cursor:pointer;" onchange="handleCsvFileSelected(event)">
                 </div>
 
                 <div class="form-group mb-3">
-                    <label class="form-label">O pega las filas directamente aquí (desde Excel o Google Sheets):</label>
+                    <label class="form-label">O pega las filas directamente aquí (copiadas desde Excel o Google Sheets):</label>
                     <textarea id="csvPasteText" class="form-textarea" rows="4" placeholder="Nombre, Teléfono, Pases, Acompañante, Menú, Alergias, Mesa&#10;Lic. Roberto Cantú, 8115203344, 2, Sra. Marcela de Cantú, Filete, Ninguna, Mesa 1" oninput="handleCsvPasteInput(this.value)" style="font-size:0.8rem; font-family:monospace;"></textarea>
                 </div>
 
-                <!-- OPCIÓN DE IMPORTACIÓN -->
-                <div class="form-group mb-3" style="background:#f1f5f9; padding:10px 14px; border-radius:8px;">
-                    <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:#1e293b; cursor:pointer;">
-                        <input type="radio" name="importMode" value="append" checked id="importModeAppend">
-                        <span><strong>Agregar a la lista existente</strong> (omite automáticamente teléfonos repetidos)</span>
-                    </label>
-                    <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:#1e293b; cursor:pointer; margin-top:6px;">
-                        <input type="radio" name="importMode" value="replace" id="importModeReplace">
-                        <span><strong style="color:#b91c1c;">Reemplazar lista completa</strong> (sobrescribe todos los invitados)</span>
-                    </label>
+                <!-- OPCIÓN DE IMPORTACIÓN ALINEADA A LA IZQUIERDA -->
+                <div class="form-group mb-3">
+                    <label class="form-label" style="margin-bottom:6px;">2. Elige cómo deseas aplicar la lista:</label>
+                    <div class="import-mode-group">
+                        <label class="import-mode-option mode-append" for="importModeAppend">
+                            <input type="radio" name="importMode" value="append" checked id="importModeAppend" style="accent-color:#0284c7;">
+                            <span style="line-height:1.35;"><strong style="color:#0f172a;">Agregar a la lista existente</strong> <span style="color:#475569;">(omite automáticamente teléfonos repetidos)</span></span>
+                        </label>
+                        <label class="import-mode-option mode-replace" for="importModeReplace">
+                            <input type="radio" name="importMode" value="replace" id="importModeReplace" style="accent-color:#dc2626;">
+                            <span style="line-height:1.35;"><strong style="color:#b91c1c;">Reemplazar lista completa</strong> <span style="color:#475569;">(sobrescribe todos los invitados actuales)</span></span>
+                        </label>
+                    </div>
                 </div>
 
                 <!-- PREVIEW BOX -->
                 <div id="importCsvPreviewBox" style="display:none; margin-top:16px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <span id="importCsvCountBadge" style="font-size:0.8rem; font-weight:800; color:#15803d; background:#dcfce7; padding:4px 10px; border-radius:99px;">0 invitados detectados</span>
-                        <span style="font-size:0.75rem; color:#64748b;">Previsualización de los primeros registros</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
+                        <span id="importCsvCountBadge" style="font-size:0.8rem; font-weight:800; color:#15803d; background:#dcfce7; border:1px solid #86efac; padding:4px 12px; border-radius:99px;">0 invitados detectados</span>
+                        <span style="font-size:0.75rem; color:#64748b;">Vista previa de registros detectados</span>
                     </div>
-                    <div style="max-height:160px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
-                        <table style="width:100%; border-collapse:collapse; font-size:0.75rem;">
+                    <div style="max-height:175px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:8px;">
+                        <table style="width:100%; border-collapse:collapse; font-size:0.76rem;">
                             <thead style="background:#0f172a; color:#ffffff; position:sticky; top:0;">
                                 <tr>
-                                    <th style="padding:6px 10px; text-align:left;">Nombre</th>
-                                    <th style="padding:6px 10px; text-align:left;">Teléfono</th>
-                                    <th style="padding:6px 10px; text-align:center;">Pases</th>
-                                    <th style="padding:6px 10px; text-align:left;">Acompañante</th>
-                                    <th style="padding:6px 10px; text-align:left;">Menú</th>
+                                    <th style="padding:7px 10px; text-align:left;">Nombre / Familia</th>
+                                    <th style="padding:7px 10px; text-align:left;">Teléfono</th>
+                                    <th style="padding:7px 10px; text-align:center;">Pases</th>
+                                    <th style="padding:7px 10px; text-align:left;">Acompañante</th>
+                                    <th style="padding:7px 10px; text-align:left;">Menú / Mesa</th>
                                 </tr>
                             </thead>
                             <tbody id="importCsvPreviewTbody" style="background:#ffffff;">
@@ -3641,9 +3646,9 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer" style="padding: 14px 24px; background:#f8fafc; border-top:1px solid #e2e8f0;">
+            <div class="modal-footer" style="padding: 14px 24px; background:#f8fafc; border-top:1px solid #e2e8f0; margin-top:0;">
                 <button type="button" class="btn-action secondary" onclick="closeModal('modalImportGuests')">Cancelar</button>
-                <button type="button" class="btn-action primary" id="btnConfirmImportCsv" onclick="executeGuestImport()" disabled style="background:#10b981;">
+                <button type="button" class="btn-action primary" id="btnConfirmImportCsv" onclick="executeGuestImport()" disabled style="background:#059669; border:none; color:#ffffff; font-weight:800; opacity:0.55; cursor:not-allowed;">
                     🚀 Confirmar e Importar
                 </button>
             </div>
@@ -4105,7 +4110,7 @@
     <script src="scripts/admin-budget-estimator.js?v=20261026_print_fix_v1"></script>
     <script src="scripts/admin-contracts.js?v=20261026_widescreen_v9"></script>
     <script src="scripts/admin-design-studio.js?v=20261026_print_fix_v1"></script>
-    <script src="scripts/admin-app.js?v=20261104_radar_v8"></script>
+    <script src="scripts/admin-app.js?v=20261130_csv_v1"></script>
 
     <!-- BATCH DISPATCH EXECUTION MODAL -->
     <div id="batchDispatchModal" class="app-modal-overlay">
