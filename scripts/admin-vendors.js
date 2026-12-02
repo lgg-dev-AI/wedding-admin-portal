@@ -732,7 +732,7 @@ function renderVendorCards(vendors) {
                         <button class="btn-sm-action" onclick="openPaymentModal('${v.id}')">➕ Abonar / Liquidar Saldo</button>
                     </div>
                     <div class="milestones-grid">
-                        ${v.milestones.map((m, mIdx) => {
+                        ${(v.milestones || []).map((m, mIdx) => {
                             const isPaid = m.status === 'paid';
                             let dateHtml = '';
                             if (isPaid && m.paidAt) {
