@@ -711,7 +711,7 @@ async function confirmPlanDeactivation() {
     try {
         await fetch('/api/cancel-subscription', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (window.PASEBODA_CLOUD ? window.PASEBODA_CLOUD.getToken() : '') },
             body: JSON.stringify(deactivationPayload)
         });
     } catch (e) {

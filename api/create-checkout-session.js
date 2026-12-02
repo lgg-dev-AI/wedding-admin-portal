@@ -6,9 +6,10 @@ const legacyChargeHandler = require('../lib/charge');
 // ==========================================================================
 
 const { getPlanByKey, stripeRequest } = require('../lib/plans');
-const { getClients, upsertClient, sanitizeClientForResponse, getWeddingsForOwner } = require('../lib/db');
+const { getClients, upsertClient, sanitizeClientForResponse, getWeddingsForOwner, isWebhookProcessed, markWebhookProcessed } = require('../lib/db');
 const { createAuthToken } = require('../lib/auth');
 const { fulfillPaidCheckout } = require('../lib/activation');
+const { applySecureHeaders, safeServerError } = require('../lib/security');
 
 function resolveOrigin(req) {
     const proto = (req.headers && req.headers['x-forwarded-proto']) || 'https';
@@ -20,10 +21,7 @@ function resolveOrigin(req) {
 }
 
 module.exports = async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Paseboda-Token');
-    res.setHeader('Cache-Control', 'no-store');
+    applySecureHeaders(req, res, { methods: 'GET, POST, OPTIONS' });
 
     if (req.method === 'OPTIONS') return res.status(200).end();
     if (req.query && req.query.route === 'charge') return await legacyChargeHandler(req, res);
@@ -68,8 +66,13 @@ module.exports = async (req, res) => {
                 triggerWelcomeEmail: true
             });
 
-            const token = createAuthToken({ role: 'planner', email, clientId: fulfilled.client.id });
-            const weddings = await getWeddingsForOwner(email);
+            const redeemKey = `redeem_${session.id}`;
+            const alreadyRedeemed = await isWebhookProcessed(redeemKey);
+            const token = alreadyRedeemed ? null : createAuthToken({ role: 'planner', email, clientId: fulfilled.client.id });
+            if (!alreadyRedeemed) {
+                await markWebhookProcessed(redeemKey, 'checkout_return_redeem');
+            }
+            const weddings = token ? await getWeddingsForOwner(email) : [];
 
             return res.status(200).json({
                 ok: true,
@@ -195,7 +198,6 @@ module.exports = async (req, res) => {
         const stripeErr = (stripeRes.data && stripeRes.data.error && stripeRes.data.error.message) || 'No se pudo iniciar la sesión de pago en Stripe.';
         return res.status(400).json({ ok: false, error: stripeErr });
     } catch (err) {
-        console.error('[API /api/create-checkout-session error]:', err);
-        return res.status(500).json({ ok: false, error: err.message });
+        return safeServerError(res, err, 'Error interno al procesar sesión de pago.');
     }
 };

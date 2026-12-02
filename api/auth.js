@@ -11,6 +11,45 @@ const {
     createAuthToken,
     extractRequestAuth
 } = require('../lib/auth');
+const { applySecureHeaders, safeServerError } = require('../lib/security');
+
+const loginAttempts = new Map();
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCK_WINDOW_MS = 15 * 60 * 1000;
+
+function getRateLimitKey(req, identifier) {
+    const fwd = (req.headers && req.headers['x-forwarded-for']) || '';
+    const ip = String(fwd).split(',')[0].trim() || 'unknown';
+    return `${ip}:${String(identifier || '').toLowerCase()}`;
+}
+
+function checkRateLimit(key) {
+    const entry = loginAttempts.get(key);
+    if (!entry) return { blocked: false };
+    if (Date.now() > entry.resetAt) {
+        loginAttempts.delete(key);
+        return { blocked: false };
+    }
+    if (entry.count >= MAX_LOGIN_ATTEMPTS) {
+        const mins = Math.ceil((entry.resetAt - Date.now()) / 60000);
+        return { blocked: true, message: `⏳ Demasiados intentos fallidos. Por seguridad intenta de nuevo en ${mins} minuto(s).` };
+    }
+    return { blocked: false };
+}
+
+function recordFailedAttempt(key) {
+    const now = Date.now();
+    const entry = loginAttempts.get(key);
+    if (!entry || now > entry.resetAt) {
+        loginAttempts.set(key, { count: 1, resetAt: now + LOCK_WINDOW_MS });
+    } else {
+        entry.count += 1;
+    }
+}
+
+function clearAttempts(key) {
+    loginAttempts.delete(key);
+}
 
 const {
     sanitizeClientForResponse,
@@ -43,10 +82,7 @@ function normalizeSlug(str) {
 }
 
 module.exports = async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Paseboda-Token');
-    res.setHeader('Cache-Control', 'no-store');
+    applySecureHeaders(req, res, { methods: 'POST, OPTIONS' });
 
     if (req.method === 'OPTIONS') return res.status(200).end();
     if (req.query && req.query.route === 'recover') return await recoverPasswordHandler(req, res);
@@ -62,9 +98,15 @@ module.exports = async (req, res) => {
         // 1. DESBLOQUEAR CONSOLA MASTER DEV CON PIN EN SERVIDOR
         if (action === 'unlock_dev') {
             const devCreds = getMasterDevCredentials();
+            const rlKey = getRateLimitKey(req, devCreds.email);
+            const rl = checkRateLimit(rlKey);
+            if (rl.blocked) return res.status(429).json({ ok: false, error: rl.message });
+
             if (!devCreds.password || !verifyPassword(pin || password, devCreds.password)) {
+                recordFailedAttempt(rlKey);
                 return res.status(401).json({ ok: false, error: 'PIN de desarrollador inválido.' });
             }
+            clearAttempts(rlKey);
             const token = createAuthToken({ role: 'developer', email: devCreds.email });
             const clients = (await getClients()).map(sanitizeClientForResponse);
             const payments = await getPayments();
@@ -162,12 +204,20 @@ module.exports = async (req, res) => {
             return res.status(400).json({ ok: false, error: 'Ingresa tu usuario/correo y contraseña.' });
         }
 
+        const rlKey = getRateLimitKey(req, rawUser);
+        const rl = checkRateLimit(rlKey);
+        if (rl.blocked) {
+            return res.status(429).json({ ok: false, error: rl.message });
+        }
+
         // 4A. MASTER DEVELOPER LOGIN
         const devCreds = getMasterDevCredentials();
         if (rawUser === devCreds.email) {
             if (!devCreds.password || !verifyPassword(rawPass, devCreds.password)) {
+                recordFailedAttempt(rlKey);
                 return res.status(401).json({ ok: false, error: '❌ Contraseña incorrecta. Verifica tus datos de acceso.' });
             }
+            clearAttempts(rlKey);
             const token = createAuthToken({ role: 'developer', email: devCreds.email });
             const clients = (await getClients()).map(sanitizeClientForResponse);
             const payments = await getPayments();
@@ -187,13 +237,29 @@ module.exports = async (req, res) => {
         const clients = await getClients();
         const clientMatch = clients.find(c => (c.email || '').toLowerCase() === rawUser);
         if (clientMatch) {
-            const validPass = verifyPassword(rawPass, clientMatch.passwordHash) ||
+            const validMain = verifyPassword(rawPass, clientMatch.passwordHash) ||
                               verifyPassword(rawPass.toUpperCase(), clientMatch.passwordHash);
-            if (!validPass) {
+            const hasValidRecovery = Boolean(
+                clientMatch.recoveryPasswordHash &&
+                clientMatch.recoveryExpiresAt &&
+                Date.now() <= Number(clientMatch.recoveryExpiresAt) &&
+                verifyPassword(rawPass, clientMatch.recoveryPasswordHash)
+            );
+            if (!validMain && !hasValidRecovery) {
+                recordFailedAttempt(rlKey);
                 return res.status(401).json({
                     ok: false,
                     error: `❌ Contraseña incorrecta para ${clientMatch.email}. Haz clic en "¿Olvidaste tu contraseña?" para recuperarla.`
                 });
+            }
+            clearAttempts(rlKey);
+
+            if (hasValidRecovery && !validMain) {
+                clientMatch.passwordHash = clientMatch.recoveryPasswordHash;
+                clientMatch.recoveryPasswordHash = '';
+                clientMatch.recoveryExpiresAt = 0;
+                clientMatch.hasPermanentPassword = true;
+                await upsertClient(clientMatch);
             }
 
             // Evaluar expiración de prueba de 30 días en servidor

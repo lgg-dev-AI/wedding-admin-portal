@@ -4,12 +4,11 @@
 // ==========================================================================
 
 const { getRsvps, saveRsvps, getWedding, saveWedding } = require('../lib/db');
+const { extractRequestAuth } = require('../lib/auth');
+const { applySecureHeaders, stripHtmlTags, safeServerError } = require('../lib/security');
 
 module.exports = async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Paseboda-Token');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    applySecureHeaders(req, res, { allowPublicCors: req.method === 'POST' || req.method === 'OPTIONS', methods: 'GET, POST, OPTIONS' });
 
     if (req.method === 'OPTIONS') {
         return res.status(200).end();
@@ -22,6 +21,17 @@ module.exports = async (req, res) => {
         const list = await getRsvps(weddingId);
 
         if (req.method === 'GET') {
+            const auth = extractRequestAuth(req);
+            if (!auth) {
+                return res.status(401).json({ ok: false, error: 'Se requiere sesión autenticada para consultar confirmaciones.' });
+            }
+            const cloudWedding = await getWedding(weddingId);
+            if (auth.role === 'planner' && cloudWedding && cloudWedding.ownerEmail && cloudWedding.ownerEmail.toLowerCase() !== (auth.email || '').toLowerCase()) {
+                return res.status(403).json({ ok: false, error: 'No tienes permiso sobre este evento.' });
+            }
+            if (auth.role === 'couple' && auth.weddingId && auth.weddingId.toLowerCase() !== weddingId) {
+                return res.status(403).json({ ok: false, error: 'Acceso restringido a tu boda asignada.' });
+            }
             return res.status(200).json({
                 ok: true,
                 weddingId,
@@ -50,9 +60,12 @@ module.exports = async (req, res) => {
                 return res.status(400).json({ ok: false, error: 'Nombre de invitado requerido' });
             }
 
-            const cleanName = String(name).trim();
-            const cleanPhone = String(phone || '').trim();
+            const cleanName = stripHtmlTags(name, 120);
+            const cleanPhone = stripHtmlTags(phone, 30);
             const isAttending = (attendance === 'yes');
+            const safePasses = isAttending ? Math.min(Math.max(parseInt(passes, 10) || 1, 1), 12) : 0;
+            const safeAdults = isAttending ? Math.min(Math.max(parseInt(adultsCount, 10) || 1, 0), 12) : 0;
+            const safeKids = isAttending ? Math.min(Math.max(parseInt(kidsCount, 10) || 0, 0), 12) : 0;
 
             const newRsvp = {
                 id: 'rsvp_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
@@ -61,14 +74,14 @@ module.exports = async (req, res) => {
                 phone: cleanPhone,
                 attendance: isAttending ? 'yes' : 'no',
                 status: isAttending ? 'confirmed' : 'declined',
-                passes: isAttending ? (parseInt(passes, 10) || 1) : 0,
-                adultsCount: isAttending ? (parseInt(adultsCount, 10) || 1) : 0,
-                kidsCount: isAttending ? (parseInt(kidsCount, 10) || 0) : 0,
-                companion: String(companion || '').trim(),
-                menu: String(menu || 'Menú Fijo de Gala').trim(),
-                allergies: String(allergies || 'Ninguna').trim(),
-                song: String(song || '').trim(),
-                message: String(message || '').trim(),
+                passes: safePasses,
+                adultsCount: safeAdults,
+                kidsCount: safeKids,
+                companion: stripHtmlTags(companion, 120),
+                menu: stripHtmlTags(menu || 'Menú Fijo de Gala', 80),
+                allergies: stripHtmlTags(allergies || 'Ninguna', 160),
+                song: stripHtmlTags(song, 120),
+                message: stripHtmlTags(message, 500),
                 createdAt: new Date().toISOString()
             };
 
@@ -149,7 +162,6 @@ module.exports = async (req, res) => {
 
         return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
     } catch (err) {
-        console.error('[API /api/rsvp error]:', err);
-        return res.status(500).json({ ok: false, error: err.message });
+        return safeServerError(res, err, 'Error interno al procesar RSVP.');
     }
 };

@@ -109,3 +109,14 @@ CREATE TABLE IF NOT EXISTS processed_webhooks (
     event_type TEXT NOT NULL,
     processed_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- ============================================================================
+-- ROW LEVEL SECURITY (RLS) — DENEGACIÓN POR DEFECTO EN POSTGREST / SUPABASE
+-- ============================================================================
+ALTER TABLE planners ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE weddings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE rsvps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE album_photos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE radar_locks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE processed_webhooks ENABLE ROW LEVEL SECURITY;

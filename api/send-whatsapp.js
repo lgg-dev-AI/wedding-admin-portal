@@ -4,7 +4,9 @@
 // ==========================================================================
 
 const https = require('https');
-const { getRadarLocks } = require('../lib/db');
+const { getRadarLocks, getClients } = require('../lib/db');
+const { extractRequestAuth } = require('../lib/auth');
+const { applySecureHeaders, safeServerError } = require('../lib/security');
 
 const TEMPLATE_MAPPING = {
     'paseboda_invitacion_1': 'muestras_op1_invitacion',
@@ -156,12 +158,27 @@ async function checkActiveRadarLock() {
 }
 
 module.exports = async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Paseboda-Token');
+    applySecureHeaders(req, res, { methods: 'POST, OPTIONS' });
 
     if (req.method === 'OPTIONS') return res.status(200).end();
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
+
+    const auth = extractRequestAuth(req);
+    if (!auth || (auth.role !== 'planner' && auth.role !== 'developer')) {
+        return res.status(401).json({ success: false, error: 'Sesión no autorizada para envíos oficiales.' });
+    }
+
+    if (auth.role === 'planner') {
+        const clients = await getClients();
+        const me = clients.find(c => (c.email || '').toLowerCase() === (auth.email || '').toLowerCase());
+        if (!me || me.paymentStatus !== 'paid' || me.isSuspended || me.canSendWhatsApp === false) {
+            return res.status(403).json({
+                success: false,
+                isTrialLocked: true,
+                error: '🔒 Acción no permitida. Los envíos oficiales de WhatsApp requieren un plan activo pagado en PaseBoda.'
+            });
+        }
+    }
 
     const lockCheck = await checkActiveRadarLock();
     if (lockCheck.blocked) {
@@ -206,7 +223,6 @@ module.exports = async (req, res) => {
         const result = await sendMetaWhatsApp(to, message, template, body);
         return res.status(result.success ? 200 : 400).json(result);
     } catch (err) {
-        console.error('Meta Cloud API dispatch error:', err);
-        return res.status(500).json({ error: 'Internal server error', details: err.message });
+        return safeServerError(res, err, 'Error interno al procesar envío de WhatsApp.');
     }
 };

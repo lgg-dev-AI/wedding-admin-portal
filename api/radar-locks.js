@@ -3,16 +3,15 @@
 // Persistencia real en la nube (lib/db.js) + Cero credenciales hardcodeadas
 // ==========================================================================
 
-const { getRadarLocks, saveRadarLocks } = require('../lib/db');
+const { getRadarLocks, saveRadarLocks, getClients } = require('../lib/db');
+const { extractRequestAuth } = require('../lib/auth');
+const { applySecureHeaders, safeServerError } = require('../lib/security');
 const { sendServerTelegram } = require('../lib/telegram');
 
 const DEFAULT_LOCKS = [];
 
 module.exports = async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Paseboda-Token');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    applySecureHeaders(req, res, { methods: 'GET, POST, DELETE, OPTIONS' });
 
     if (req.method === 'OPTIONS') {
         return res.status(200).end();
@@ -32,6 +31,21 @@ module.exports = async (req, res) => {
 
     // 2. POST: Registrar nuevo bloqueo o actualización de despacho
     if (req.method === 'POST') {
+        const auth = extractRequestAuth(req);
+        if (!auth || (auth.role !== 'planner' && auth.role !== 'developer')) {
+            return res.status(401).json({ success: false, error: 'Sesión no autorizada para reservar turnos en el radar.' });
+        }
+        if (auth.role === 'planner') {
+            const clients = await getClients();
+            const me = clients.find(c => (c.email || '').toLowerCase() === (auth.email || '').toLowerCase());
+            if (!me || me.paymentStatus !== 'paid' || me.isSuspended || me.canSendWhatsApp === false) {
+                return res.status(403).json({
+                    success: false,
+                    isTrialLocked: true,
+                    error: '🔒 Acción no permitida. La reserva de turnos en el radar de WhatsApp requiere activar un plan oficial en PaseBoda.'
+                });
+            }
+        }
         try {
             const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
             if (body.isTrial === true || body.paymentStatus === 'trial_30_days' || body.paymentStatus === 'trial_15_days' || body.paymentStatus === 'demo_trial') {
@@ -154,8 +168,12 @@ module.exports = async (req, res) => {
         }
     }
 
-    // 3. DELETE: Eliminar bloqueo
+    // 3. DELETE: Eliminar bloqueo (solo Master Developer)
     if (req.method === 'DELETE') {
+        const auth = extractRequestAuth(req);
+        if (!auth || auth.role !== 'developer') {
+            return res.status(403).json({ success: false, error: 'Solo Master Developer puede eliminar bloqueos del radar.' });
+        }
         const idToDelete = (req.query && req.query.id) || (req.body && req.body.id);
         if (idToDelete) {
             currentLocks = currentLocks.filter(l => l.id !== idToDelete);

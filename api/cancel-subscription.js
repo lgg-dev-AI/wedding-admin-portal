@@ -1,6 +1,8 @@
 const { sendTransactionalEmail } = require('../lib/mailer');
 const { getClients, upsertClient } = require('../lib/db');
 const { stripeRequest } = require('../lib/plans');
+const { extractRequestAuth } = require('../lib/auth');
+const { applySecureHeaders, safeServerError } = require('../lib/security');
 // ==========================================================================
 // VERCEL SERVERLESS FUNCTION: /api/cancel-subscription
 // Receives subscription deactivation requests, calculates service cutoff,
@@ -132,10 +134,7 @@ function buildDeactivationEmailHtml({
 }
 
 module.exports = async (req, res) => {
-    // CORS
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    applySecureHeaders(req, res, { methods: 'POST, OPTIONS' });
 
     if (req.method === 'OPTIONS') {
         return res.status(200).end();
@@ -143,6 +142,11 @@ module.exports = async (req, res) => {
 
     if (req.method !== 'POST') {
         return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+    }
+
+    const auth = extractRequestAuth(req);
+    if (!auth || (auth.role !== 'planner' && auth.role !== 'developer')) {
+        return res.status(401).json({ ok: false, error: 'Sesión no autorizada para cancelar suscripción.' });
     }
 
     try {
@@ -232,7 +236,6 @@ module.exports = async (req, res) => {
         });
 
     } catch (err) {
-        console.error('Error in /api/cancel-subscription:', err);
-        return res.status(500).json({ ok: false, error: err.message });
+        return safeServerError(res, err, 'Error interno al procesar la baja de suscripción.');
     }
 };

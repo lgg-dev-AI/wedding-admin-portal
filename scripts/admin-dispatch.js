@@ -965,7 +965,7 @@ async function sendSampleToCoupleWhatsApp() {
     try {
         const response = await fetch('/api/send-whatsapp', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (window.PASEBODA_CLOUD ? window.PASEBODA_CLOUD.getToken() : '') },
             body: JSON.stringify({
                 to: targetPhone,
                 name: 'Luis González (Prueba)',
@@ -1222,7 +1222,7 @@ async function sendAutomatedSingleMessage(guestId) {
     try {
         const response = await fetch('/api/send-whatsapp', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (window.PASEBODA_CLOUD ? window.PASEBODA_CLOUD.getToken() : '') },
             body: JSON.stringify({
                 to: guest.phone,
                 message: personalizedMessage,
@@ -1618,7 +1618,7 @@ async function confirmBatchExecution() {
     try {
         const cloudRes = await fetch('/api/radar-locks', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (window.PASEBODA_CLOUD ? window.PASEBODA_CLOUD.getToken() : '') },
             body: JSON.stringify(newLock)
         });
         if (cloudRes.ok) {
@@ -1707,7 +1707,7 @@ async function startBatchExecution() {
 
             const response = await fetch('/api/send-whatsapp', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (window.PASEBODA_CLOUD ? window.PASEBODA_CLOUD.getToken() : '') },
                 body: JSON.stringify({
                     to: guest.phone,
                     message: personalizedMessage,

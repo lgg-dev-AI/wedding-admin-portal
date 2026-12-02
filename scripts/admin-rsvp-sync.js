@@ -24,7 +24,8 @@ async function syncLiveWebRsvps(isManualTrigger = false) {
 
     try {
         const apiUrl = `/api/rsvp?wedding=${encodeURIComponent(weddingId)}&t=${Date.now()}`;
-        const res = await fetch(apiUrl);
+        const token = window.PASEBODA_CLOUD ? window.PASEBODA_CLOUD.getToken() : '';
+        const res = await fetch(apiUrl, token ? { headers: { 'Authorization': 'Bearer ' + token } } : {});
         if (!res.ok) {
             if (isManualTrigger) {
                 console.warn('API /api/rsvp no disponible aún o en entorno local.');
