@@ -654,7 +654,7 @@ const DISPOSABLE_EMAIL_DOMAINS = [
     'getnada.com', 'mohmal.com', 'crazymailing.com', 'dropmail.me'
 ];
 
-function submitPlannerRegistration(e) {
+async function submitPlannerRegistration(e) {
     if (e) e.preventDefault();
     const agency = document.getElementById('regAgencyName').value.trim();
     const planner = document.getElementById('regPlannerName').value.trim();

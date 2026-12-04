@@ -29,9 +29,6 @@ function openLuxuryReportModal(modalTitleText, documentHtml) {
             </div>
         `;
     }
-    const paper = document.getElementById('pdfDocumentPaper');
-    if (!modal || !paper) return;
-
     const headerTitle = modal.querySelector('.modal-header h3');
     if (headerTitle && modalTitleText) {
         headerTitle.innerHTML = modalTitleText;
