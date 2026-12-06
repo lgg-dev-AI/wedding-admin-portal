@@ -411,6 +411,7 @@ function setRole(role) {
         // VISTA 2: 👑 WEDDING PLANNER (SIMULACIÓN EXACTA DE LO QUE VE EL CLIENTE)
         // =========================================================================
         sessionStorage.setItem('antigravity_user_role', 'planner');
+        populateWeddingSelectorForUser();
         refreshSidebarWeddingInfo();
 
         // Mostrar todas las suites de boda
@@ -442,6 +443,16 @@ function setRole(role) {
         // =========================================================================
         // VISTA 3: 👰 VISTA NOVIOS (SIMULACIÓN EXACTA DE LO QUE VE LA PAREJA)
         // =========================================================================
+        const isAuthPlannerWithoutWedding = !currentWeddingId &&
+            sessionStorage.getItem('antigravity_user_email') &&
+            sessionStorage.getItem('antigravity_demo_mode') !== 'true';
+        if (isAuthPlannerWithoutWedding) {
+            if (typeof showToast === 'function') {
+                showToast('✨ Primero crea tu 1ra boda (+ Nueva Boda) para previsualizar la Vista Novios.');
+            }
+            setRole('planner');
+            return;
+        }
         sessionStorage.setItem('antigravity_user_role', 'couple');
         refreshSidebarWeddingInfo();
         populateWeddingSelectorForUser();
