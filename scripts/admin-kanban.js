@@ -345,6 +345,119 @@ function clearAllKanbanTasks() {
     renderKanbanTab();
 }
 
+function getPlannerTaskTemplateKey() {
+    const email = (window.currentUserEmail || localStorage.getItem('wedding_user_email') || 'default').toLowerCase().trim();
+    return `wedding_planner_task_template_${email}`;
+}
+
+function saveCurrentAsPlannerTemplate() {
+    const tasks = getActiveWeddingTasks();
+    if (!tasks.length) {
+        alert('Agrega o importa al menos una actividad antes de guardar tu plantilla.');
+        return;
+    }
+    const template = tasks.map((t, idx) => ({
+        ...t,
+        id: `tpl_${Date.now()}_${idx}`,
+        status: 'todo'
+    }));
+    localStorage.setItem(getPlannerTaskTemplateKey(), JSON.stringify(template));
+    alert(`✅ Plantilla guardada con ${template.length} actividades. Cada nueva boda que crees usará esta lista automáticamente.`);
+}
+
+function downloadTasksTemplateCSV() {
+    const csv = '\uFEFFTitulo,Plazo,Responsable,Notas\nDefinir presupuesto y lista de invitados,12-10 meses,ambos,Reunion inicial con la pareja\nVisita y apartado de salon,12-10 meses,planner,Confirmar disponibilidad de fecha\nPrueba de menu y banquete,6-4 meses,novios,Confirmar alergias\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Plantilla_Actividades_PaseBoda.csv';
+    a.click();
+}
+
+function openImportTasksModal() {
+    const existing = document.getElementById('importTasksModal');
+    if (existing) existing.remove();
+    const modal = document.createElement('div');
+    modal.id = 'importTasksModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.65);display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+        <div style="background:#fff;border-radius:16px;max-width:560px;width:100%;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,0.25);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 style="margin:0;font-size:1.15rem;color:#0f172a;">📥 Importar Actividades (Excel / Bloc de Notas)</h3>
+                <button type="button" onclick="document.getElementById('importTasksModal').remove()" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:#64748b;">✕</button>
+            </div>
+            <p style="font-size:0.84rem;color:#475569;margin:0 0 12px;">Sube un archivo <strong>.xlsx / .csv</strong> o pega tus actividades (una por línea). Columnas: <code>Título, Plazo, Responsable (planner/novios/ambos), Notas</code>.</p>
+            <button type="button" onclick="downloadTasksTemplateCSV()" style="margin-bottom:12px;padding:6px 12px;border-radius:8px;border:1px solid #0284c7;background:#e0f2fe;color:#0369a1;font-weight:700;font-size:0.8rem;cursor:pointer;">📄 Descargar Plantilla CSV</button>
+            <div style="margin-bottom:12px;">
+                <input type="file" id="importTasksFile" accept=".xlsx,.xls,.csv,.txt" style="width:100%;font-size:0.85rem;">
+            </div>
+            <textarea id="importTasksText" rows="6" placeholder="O pega aquí desde Excel o Bloc de Notas:&#10;Contratar fotógrafo, 9-7 meses, planner, Pedir portafolio&#10;Elegir vestido de novia, 6-4 meses, novios" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font-size:0.84rem;margin-bottom:12px;"></textarea>
+            <div style="display:flex;gap:14px;margin-bottom:16px;font-size:0.84rem;color:#334155;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="radio" name="importTasksMode" value="append" checked> Agregar a la lista actual</label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="radio" name="importTasksMode" value="replace"> Reemplazar lista actual</label>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px;">
+                <button type="button" onclick="document.getElementById('importTasksModal').remove()" style="padding:8px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">Cancelar</button>
+                <button type="button" onclick="processImportTasks()" style="padding:8px 18px;border-radius:8px;border:none;background:#0f172a;color:#fff;font-weight:700;cursor:pointer;">Importar Actividades</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+async function processImportTasks() {
+    const fileInput = document.getElementById('importTasksFile');
+    const textVal = (document.getElementById('importTasksText').value || '').trim();
+    const mode = document.querySelector('input[name="importTasksMode"]:checked')?.value || 'append';
+    let rows = [];
+
+    if (fileInput.files && fileInput.files[0]) {
+        const file = fileInput.files[0];
+        if (typeof XLSX !== 'undefined' && !file.name.endsWith('.txt')) {
+            const data = await file.arrayBuffer();
+            const wb = XLSX.read(data, { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+        } else {
+            const txt = await file.text();
+            rows = txt.split(/\r?\n/).map(l => l.split(/\t|,|;/));
+        }
+    } else if (textVal) {
+        rows = textVal.split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : l.split(','));
+    }
+
+    const imported = [];
+    rows.forEach((cols, idx) => {
+        const title = String(cols[0] || '').trim();
+        if (!title) return;
+        if (idx === 0 && /^(titulo|título|actividad|nombre)$/i.test(title)) return;
+        const phaseRaw = String(cols[1] || 'General').trim();
+        const respRaw = String(cols[2] || 'planner').toLowerCase().trim();
+        const assignedTo = respRaw.includes('novio') ? 'couple' : (respRaw.includes('ambo') ? 'both' : 'planner');
+        const notes = String(cols[3] || '').trim();
+        imported.push({
+            id: `imp_${Date.now()}_${idx}`,
+            title,
+            phase: 'general',
+            phaseLabel: phaseRaw,
+            categoryLabel: 'Importada',
+            assignedTo,
+            notes,
+            status: 'todo'
+        });
+    });
+
+    if (!imported.length) {
+        alert('No se encontraron actividades válidas para importar.');
+        return;
+    }
+
+    const current = mode === 'replace' ? [] : getActiveWeddingTasks();
+    saveActiveWeddingTasks([...current, ...imported]);
+    document.getElementById('importTasksModal').remove();
+    renderKanbanTab();
+}
+
 /**
  * Retrieve tasks for active wedding from localStorage or fallback to defaults
  */
@@ -364,8 +477,15 @@ function getActiveWeddingTasks() {
         }
     }
     
-    // First time initializing: clone template and save to localStorage
-    const initialTasks = JSON.parse(JSON.stringify(DEFAULT_WEDDING_TASKS));
+    // First time initializing: use planner's custom template if saved, else fallback to defaults
+    const customTplRaw = localStorage.getItem(getPlannerTaskTemplateKey());
+    let initialTasks = JSON.parse(JSON.stringify(DEFAULT_WEDDING_TASKS));
+    if (customTplRaw) {
+        try {
+            const parsedTpl = JSON.parse(customTplRaw);
+            if (Array.isArray(parsedTpl)) initialTasks = parsedTpl;
+        } catch (e) {}
+    }
     localStorage.setItem(storageKey, JSON.stringify(initialTasks));
     return initialTasks;
 }
@@ -494,6 +614,12 @@ function renderKanbanTab() {
             <div class="tab-actions" style="display:flex; gap:10px; flex-wrap:wrap;">
                 <button type="button" class="btn-action secondary" onclick="toggleKanbanViewMode()" style="font-weight:700;">
                     ${currentKanbanViewMode === 'cards' ? '📋 Vista Lista' : '🗂️ Vista Tarjetas'}
+                </button>
+                <button type="button" class="btn-action secondary" onclick="openImportTasksModal()" style="font-weight:700; color:#0369a1; border-color:#bae6fd;">
+                    📥 Importar Excel
+                </button>
+                <button type="button" class="btn-action secondary" onclick="saveCurrentAsPlannerTemplate()" style="font-weight:700; color:#15803d; border-color:#bbf7d0;">
+                    💾 Guardar Plantilla
                 </button>
                 <button type="button" class="btn-action secondary" onclick="clearAllKanbanTasks()" style="font-weight:700; color:#dc2626; border-color:#fecaca;">
                     🗑️ Limpiar todo
