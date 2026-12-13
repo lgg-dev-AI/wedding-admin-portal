@@ -332,6 +332,18 @@ const DEFAULT_WEDDING_TASKS = [
 let currentKanbanFilterAssignee = 'all'; // 'all', 'planner', 'couple'
 let currentKanbanFilterPhase = 'all';    // 'all', '12-10', '9-7', '6-4', '3-1', 'semana_d'
 let currentKanbanSearchQuery = '';
+let currentKanbanViewMode = 'cards';     // 'cards' | 'list'
+
+function toggleKanbanViewMode() {
+    currentKanbanViewMode = currentKanbanViewMode === 'cards' ? 'list' : 'cards';
+    renderKanbanTab();
+}
+
+function clearAllKanbanTasks() {
+    if (!confirm('¿Deseas eliminar todas las actividades actuales para empezar tu checklist en blanco?')) return;
+    saveActiveWeddingTasks([]);
+    renderKanbanTab();
+}
 
 /**
  * Retrieve tasks for active wedding from localStorage or fallback to defaults
@@ -344,7 +356,7 @@ function getActiveWeddingTasks() {
     if (raw) {
         try {
             const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) {
+            if (Array.isArray(parsed)) {
                 return parsed;
             }
         } catch (e) {
@@ -480,6 +492,12 @@ function renderKanbanTab() {
                 <p class="tab-subtitle">Checklist maestro interactivo para <strong>${weddingName}</strong>. Arrastra las tarjetas entre columnas para actualizar su estado de inmediato sin configuraciones engorrosas.</p>
             </div>
             <div class="tab-actions" style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn-action secondary" onclick="toggleKanbanViewMode()" style="font-weight:700;">
+                    ${currentKanbanViewMode === 'cards' ? '📋 Vista Lista' : '🗂️ Vista Tarjetas'}
+                </button>
+                <button type="button" class="btn-action secondary" onclick="clearAllKanbanTasks()" style="font-weight:700; color:#dc2626; border-color:#fecaca;">
+                    🗑️ Limpiar todo
+                </button>
                 <button type="button" class="btn-action secondary" onclick="openNewTaskModal()" style="font-weight:700; border-color:#d97706; color:#b45309;">
                     + Nueva Actividad
                 </button>
@@ -558,6 +576,34 @@ function renderKanbanTab() {
         </div>
 
         <!-- 3-COLUMN KANBAN BOARD -->
+        ${currentKanbanViewMode === 'list' ? `
+        <div class="kanban-list-view" style="background:#fff; border:1px solid #e2e8f0; border-radius:14px; overflow:hidden; margin-bottom:24px;">
+            ${filteredTasks.length === 0 ? `
+                <div style="padding:36px; text-align:center; color:#64748b;">
+                    <p style="margin:0 0 12px; font-weight:600;">No hay actividades en tu checklist.</p>
+                    <button type="button" class="btn-action secondary" onclick="openNewTaskModal()" style="font-weight:700;">+ Agregar primera actividad</button>
+                </div>
+            ` : filteredTasks.map(t => `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-bottom:1px solid #f1f5f9;">
+                    <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
+                        <input type="checkbox" ${t.status === 'done' ? 'checked' : ''} onchange="moveTaskStatus('${t.id}', this.checked ? 'done' : 'todo')" style="width:18px; height:18px; cursor:pointer; accent-color:#16a34a;">
+                        <div style="min-width:0;">
+                            <div style="font-weight:700; font-size:0.92rem; color:${t.status === 'done' ? '#94a3b8' : '#1e293b'}; text-decoration:${t.status === 'done' ? 'line-through' : 'none'};">${t.title}</div>
+                            <div style="font-size:0.75rem; color:#64748b;">${t.categoryLabel || 'General'} · ${t.phaseLabel || t.phase || ''}</div>
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                        <select onchange="moveTaskStatus('${t.id}', this.value)" style="font-size:0.75rem; padding:4px 8px; border-radius:8px; border:1px solid #cbd5e1; background:#f8fafc;">
+                            <option value="todo" ${t.status === 'todo' ? 'selected' : ''}>Por Hacer</option>
+                            <option value="inprogress" ${t.status === 'inprogress' ? 'selected' : ''}>En Proceso</option>
+                            <option value="done" ${t.status === 'done' ? 'selected' : ''}>Completada</option>
+                        </select>
+                        <button type="button" onclick="deleteKanbanTask('${t.id}')" title="Eliminar" style="background:none; border:none; color:#ef4444; cursor:pointer; font-size:1rem; padding:4px;">✕</button>
+                    </div>
+                </div>
+            `).join('')}
+        </div>
+        ` : `
         <div class="kanban-board" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:20px; align-items:start;">
             
             <!-- COLUMN 1: POR HACER (PENDIENTES) -->
@@ -659,6 +705,7 @@ function renderKanbanTab() {
                 </form>
             </div>
         </div>
+        `}
     `;
 
     container.innerHTML = html;
